@@ -793,7 +793,7 @@
 <link rel="stylesheet" href="catalogo.css?v=20261020-fotos-verticais">
 <style>
 .shop-offer{margin:10px 0 14px;color:#102d4b;line-height:1.45;min-height:112px}.offer-from{display:block;min-height:18px;font-size:11px;color:#647484;margin-bottom:4px}.offer-pix{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}.offer-pix>strong{font-size:26px;font-weight:750;letter-spacing:-.025em;line-height:1.25}.offer-pix>span{font-size:12px;color:#526a59}.offer-credit{margin-top:8px;font-size:13px;color:#536879}.offer-credit>strong{color:#102d4b;font-size:15px}.offer-credit>span{display:block;margin-top:2px;font-size:12px}.offer-credit b{font-weight:600;color:#354e66}.offer-consult{font-size:18px;font-weight:bold}.card-model{margin-bottom:10px;min-height:65px}.card-model label{display:block;font-size:11px;font-weight:600;color:#536879}.card-model select{display:block;width:100%;min-width:0;max-width:100%;margin-top:5px;min-height:44px;padding:9px 7px;border:1px solid #cbd2d9;border-radius:8px;background:#fff;color:#102d4b;font-size:14px}.single-model{display:block;padding-top:24px;font-size:12px;color:#687787}.card-details{display:block;width:100%;min-height:42px;margin-top:3px;padding:9px 5px;border:0;background:transparent!important;color:#536879!important;text-decoration:underline;text-underline-offset:3px;font-size:12px;font-weight:400;cursor:pointer}.card-error{font-size:12px!important;color:#9b2525!important;line-height:1.5;margin:0 0 8px}.card-error:empty{display:none}.product-bottom{margin-top:0;display:flex;flex-direction:column;flex:1;padding-top:0}.product-info h3{min-height:2.8em}.product-bottom>.card-model{margin-top:auto}.product .add,.lm-product-card .lm-product-action{width:100%;min-height:50px;border-radius:9px;background:#102d4b!important;color:white!important;font-size:14px!important;font-weight:700!important;padding:12px 8px!important;justify-content:center}.lm-product-info .shop-offer{margin-top:10px}.lm-product-info .lm-card-price{display:none}#detailPrice{font-size:14px!important}#detailPrice .offer-pix>strong{font-size:28px}@media(max-width:760px){.offer-pix>strong{font-size:23px}.offer-pix>span{font-size:11px}.offer-credit{font-size:12px}.offer-credit>strong{font-size:14px}.offer-credit>span{font-size:11px;line-height:1.5}.shop-offer{min-height:115px}.product .add,.lm-product-card .lm-product-action{font-size:12px!important;min-height:50px}.card-model select{font-size:16px}.card-details{font-size:12px;min-height:44px}}
-</style><link rel="stylesheet" href="storefront-improvements.css?v=7"><script src="storefront-core.js?v=2"></script><script src="model-carousel.js?v=1" defer></script><script src="category-utils.js?v=1"></script><link rel="stylesheet" href="christmas-kits.css?v=1"><script src="christmas-kits.js?v=2"></script><script src="photo-protection.js?v=3"></script><script src="uuid.js?v=1"></script><script src="natal-promotion.js?v=1"></script><script src="delivery-rules.js?v=1"></script></head>
+</style><link rel="stylesheet" href="storefront-improvements.css?v=8"><script src="storefront-core.js?v=2"></script><script src="model-carousel.js?v=2" defer></script><script src="store-search.js?v=1"></script><script src="category-utils.js?v=1"></script><link rel="stylesheet" href="christmas-kits.css?v=1"><script src="christmas-kits.js?v=2"></script><script src="photo-protection.js?v=4"></script><script src="uuid.js?v=1"></script><script src="natal-promotion.js?v=1"></script><script src="delivery-rules.js?v=1"></script></head>
 <body class="lm-clean-shop bg-cream-50 text-navy-900 min-h-screen">
 <div id="app"></div>
 
@@ -1245,6 +1245,9 @@ const state = {
   screen: "catalog", // catalog | product | checkout | success | policy | track
   policyTab: "privacidade", // privacidade | termos — qual aba mostrar na tela de política/termos
   lastOrderNumber: null, // Nº do pedido que acabou de ser feito nesta sessão (pra oferecer "Acompanhar meu pedido" na tela de sucesso)
+  lastOrderWaUrl: "", // mensagem pronta do último pedido, para reabrir o WhatsApp na tela final
+  lastOrderDeposit: 0,
+  lastOrderPayment: "pix",
   lastOrderWhatsapp: "", // WhatsApp usado nesse último pedido — pré-preenche o rastreio
   trackWhatsapp: "", // WhatsApp digitado na tela de Rastrear pedido
   trackLoading: false,
@@ -1728,12 +1731,10 @@ function normalizeSearch(str) {
    categoria ou material — assim "prata" acha tanto o produto chamado
    "Terço de Prata" quanto um com material_tag "Prata 925". */
 function productMatchesSearch(product, query) {
-  const q = normalizeSearch(query);
-  if (!q) return true;
-  const haystack = normalizeSearch(
-    [product.name, product.description, product.category, ...LMCategory.subs(product), product.material_tag].filter(Boolean).join(" ")
-  );
-  return haystack.includes(q);
+  const words = LMSearch.words(query);
+  if (!words.length) return true;
+  const text = [product.name, product.description, product.category, ...LMCategory.subs(product), product.material_tag, ...variantsFor(product.id).map((v) => v.name)].filter(Boolean).join(" ");
+  return LMSearch.score(text, words) === words.length;
 }
 
 function renderSearchBar() {
@@ -2782,7 +2783,7 @@ function renderFeaturedCarousel(products) {
 }
 
 function renderFooter() {
-  return `<div class="footer-signatures" aria-label="Nossas marcas"><img src="loja-assets/9fe7abb22dd904ea.png" alt="Iluminart RN" loading="lazy"><img src="loja-assets/5f3d81aae6ac3a7e.png" alt="Luz Mariana — artigos religiosos" loading="lazy"></div><footer class="lm-shop-footer"><div class="lm-container"><div class="lm-footer-grid"><div class="lm-footer-brand"><strong>Iluminart · Luz Mariana</strong><p>Fé, família e devoção em cada detalhe.</p><small>CNPJ ${STORE_CNPJ}</small></div><div class="lm-footer-links"><h2>Estamos por perto</h2><button type="button" data-open-help-guide>Como comprar</button><button type="button" data-open-track>Acompanhar pedido</button><button type="button" data-header-whatsapp>Falar pelo WhatsApp</button><button type="button" data-header-custom-order>Pedidos personalizados</button></div><div class="lm-footer-faq"><h2>Antes de pedir</h2><details><summary>Como funciona a compra?</summary><p>Escolha as peças, monte seu pedido e confirme tudo com a loja pelo WhatsApp. Não pedimos senha nem dados de cartão neste site.</p></details><details><summary>Qual o prazo de produção?</summary><p>O prazo aparece nos detalhes de cada produto e começa após a confirmação do pedido. Retirada e entrega são combinadas com a loja.</p></details><details><summary>Posso personalizar?</summary><p>Sim. Fale conosco sobre o santo, tamanho, modelo ou presente que procura e preparamos um orçamento.</p></details></div></div><div class="lm-footer-bottom"><span>© 2026 Luz Mariana</span><div><button type="button" data-open-policy="privacidade">Privacidade</button><span>·</span><button type="button" data-open-policy="termos">Termos de uso</button></div></div></div></footer>`;
+  return `<div class="footer-signatures" aria-label="Nossas marcas"><img src="loja-assets/logo-iluminart-640.png" alt="Iluminart RN" loading="lazy"><img src="loja-assets/logo-luz-mariana-720.png" alt="Luz Mariana — artigos religiosos" loading="lazy"></div><footer class="lm-shop-footer"><div class="lm-container"><div class="lm-footer-grid"><div class="lm-footer-brand"><strong>Iluminart · Luz Mariana</strong><p>Fé, família e devoção em cada detalhe.</p><small>CNPJ ${STORE_CNPJ}</small></div><div class="lm-footer-links"><h2>Estamos por perto</h2><button type="button" data-open-help-guide>Como comprar</button><button type="button" data-open-track>Acompanhar pedido</button><button type="button" data-header-whatsapp>Falar pelo WhatsApp</button><button type="button" data-header-custom-order>Pedidos personalizados</button></div><div class="lm-footer-faq"><h2>Antes de pedir</h2><details><summary>Como funciona a compra?</summary><p>Escolha as peças, monte seu pedido e confirme tudo com a loja pelo WhatsApp. Não pedimos senha nem dados de cartão neste site.</p></details><details><summary>Qual o prazo de produção?</summary><p>O prazo aparece nos detalhes de cada produto e começa após a confirmação do pedido. Retirada e entrega são combinadas com a loja.</p></details><details><summary>Posso personalizar?</summary><p>Sim. Fale conosco sobre o santo, tamanho, modelo ou presente que procura e preparamos um orçamento.</p></details></div></div><div class="lm-footer-bottom"><span>© 2026 Luz Mariana</span><div><button type="button" data-open-policy="privacidade">Privacidade</button><span>·</span><button type="button" data-open-policy="termos">Termos de uso</button></div></div></div></footer>`;
 }
 
 /* Política de Privacidade + Termos de Uso — uma única tela com duas
@@ -4931,6 +4932,9 @@ async function onSubmitOrder(e) {
   state.saveShippingAddress = false;
   state.lastOrderNumber = orderNumber;
   state.lastOrderWhatsapp = whatsapp;
+  state.lastOrderWaUrl = waUrl;
+  state.lastOrderDeposit = total * DEPOSIT_RATE;
+  state.lastOrderPayment = state.payment;
   state.screen = "success";
   render();
 }
@@ -4940,7 +4944,7 @@ function buildWhatsAppMessage({
   total, payment, giftWraps, shippingMethod, shippingQuote, shippingComplement
 }) {
   const lines = [];
-  lines.push(`Olá! Gostaria de fazer um pedido pelo Catálogo Luz Mariana:`);
+  lines.push(`Olá! Gostaria de fazer um pedido pela Iluminart:`);
   lines.push("");
   items.forEach((it) => {
     const variantLabel = it.variant ? ` (${it.variant.name})` : "";
@@ -4991,14 +4995,18 @@ function renderSuccess() {
   app.innerHTML = `
     ${renderHeader()}
     <main class="mx-auto flex max-w-lg flex-col items-center px-4 py-16 text-center">
-      <div class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-3xl">✓</div>
-      <h1 class="mb-2 text-xl font-semibold text-navy-900">Pedido enviado!</h1>
+      <h1 class="mb-2 text-xl font-semibold text-navy-900">Falta só enviar no WhatsApp</h1>
       ${state.lastOrderNumber ? `<p class="mb-1 text-sm font-medium text-navy-800">Pedido Nº ${String(state.lastOrderNumber).padStart(6, "0")}</p>` : ""}
-      <p class="mb-4 text-sm text-navy-600">Confira a aba do WhatsApp que abriu e toque em "Enviar". O pedido só é considerado confirmado depois que a mensagem chegar à Luz Mariana e, quando houver sinal, após a confirmação do pagamento.</p>
+      <p class="mb-4 text-sm text-navy-600">Seu pedido está anotado. Toque em “Enviar” na conversa do WhatsApp para a Iluminart confirmar. Se a conversa não abriu, use o botão abaixo.</p>
+      <div class="order-final-actions">
+        <a id="success-whatsapp" class="order-final-primary" href="${escapeHtml(state.lastOrderWaUrl)}" target="_blank" rel="noopener">Abrir WhatsApp</a>
+        ${state.lastOrderPayment === "pix" ? `<button type="button" id="success-copy-pix" class="order-final-secondary">Copiar chave Pix</button>
+        <p class="order-final-pix">Sinal de <b>${formatBRL(state.lastOrderDeposit)}</b> · Chave Pix (CNPJ): <span id="success-pix-key">${STORE_CNPJ}</span></p>` : ""}
+      </div>
       <div class="mb-6 w-full rounded-xl border border-navy-100 bg-white p-4 text-left shadow-sm">
         <p class="font-semibold text-navy-900">Próximos passos</p>
         <ol class="mt-2 space-y-2 text-sm text-navy-600">
-          <li><b>1.</b> Envie a mensagem que já abrimos no WhatsApp.</li>
+          <li><b>1.</b> Envie a mensagem pronta no WhatsApp.</li>
           <li><b>2.</b> A loja confirma disponibilidade, produção, entrega e o sinal do pedido, quando aplicável.</li>
           <li><b>3.</b> A produção começa após a confirmação do pedido. O prazo de entrega começa após a finalização do pedido.</li>
           <li><b>4.</b> Depois da confirmação, você pode acompanhar o andamento pelo número do pedido.</li>
@@ -5012,6 +5020,21 @@ function renderSuccess() {
     ${renderFooter()}
   `;
   document.getElementById("new-order-btn").addEventListener("click", () => { state.screen = "catalog"; render(); });
+  document.getElementById("success-whatsapp").addEventListener("click", () => trackEvent("whatsapp_open"));
+  const successPixBtn = document.getElementById("success-copy-pix");
+  if (successPixBtn) {
+    successPixBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(STORE_CNPJ);
+        successPixBtn.textContent = "Chave Pix copiada!";
+      } catch (_err) {
+        // Sem permissão para copiar: deixa a chave selecionada na tela.
+        window.getSelection().selectAllChildren(document.getElementById("success-pix-key"));
+        successPixBtn.textContent = "Segure a chave abaixo para copiar";
+      }
+      setTimeout(() => { successPixBtn.textContent = "Copiar chave Pix"; }, 2500);
+    });
+  }
   const trackBtn = document.getElementById("track-this-order-btn");
   if (trackBtn) {
     trackBtn.addEventListener("click", () => {

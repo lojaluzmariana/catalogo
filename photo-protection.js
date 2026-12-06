@@ -2,8 +2,8 @@
 (() => {
   'use strict';
   const logos = {
-    iluminart: 'loja-assets/9fe7abb22dd904ea.png',
-    luz_mariana: 'loja-assets/5f3d81aae6ac3a7e.png',
+    iluminart: 'loja-assets/logo-iluminart-640.png',
+    luz_mariana: 'loja-assets/logo-luz-mariana-720.png',
     combined: 'loja-assets/marcas-juntas-original.png'
   };
   function brand(product) {
