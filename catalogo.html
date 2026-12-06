@@ -2079,9 +2079,15 @@ function coordinateFromBrasilApi(data) {
 async function fetchCepData(cep) {
   const clean = normalizeCep(cep);
   if (clean.length !== 8) throw new Error("CEP inválido.");
-  const r = await fetch(`https://brasilapi.com.br/api/cep/v2/${clean}`);
-  if (!r.ok) throw new Error("CEP não encontrado.");
-  return r.json();
+  try {
+    const r = await fetch(`https://brasilapi.com.br/api/cep/v2/${clean}`);
+    if (r.ok) return await r.json();
+  } catch (_err) {}
+  // Reserva: alguns CEPs válidos não existem no primeiro serviço.
+  const r = await fetch(`https://viacep.com.br/ws/${clean}/json/`);
+  const d = r.ok ? await r.json() : null;
+  if (!d || d.erro || !d.localidade) throw new Error("CEP não encontrado.");
+  return { cep: clean, street: d.logradouro || "", neighborhood: d.bairro || "", city: d.localidade, state: d.uf || "" };
 }
 async function geocodeWithNominatim({ street = "", number = "", neighborhood = "", city = "", stateUf = "", cep = "" } = {}) {
   try {
@@ -2406,6 +2412,8 @@ async function autofillShippingFromCep() {
     }
     return true;
   } catch (_err) {
+    state.shippingAddressMode = "manual";
+    setShippingInputsReadonly(false);
     if (status) status.textContent = "CEP não localizado. Você pode preencher o endereço manualmente.";
     return false;
   }
@@ -2436,6 +2444,22 @@ async function calculateShippingQuote() {
   if (!consistent) {
     quoteBox.className = "shipping-quote-box is-error";
     quoteBox.textContent = "Confira o endereço antes de calcular a entrega.";
+    return;
+  }
+
+  // Motoboy só dentro do RN. Para os outros estados, o envio é pelos Correios.
+  if (fields.stateUf !== "RN") {
+    const address = [
+      fields.street, fields.number, fields.neighborhood,
+      fields.city, fields.stateUf, fields.cep ? `CEP ${formatCep(fields.cep)}` : ""
+    ].filter(Boolean).join(", ");
+    state.shippingQuote = { type:"pac", fee:0, cep:formatCep(fields.cep), address };
+    state.shippingQuoteStale = false;
+    quoteBox.className = "shipping-quote-box is-pac";
+    quoteBox.innerHTML = `<b>Envio pelos Correios (PAC)</b><br>
+      O frete ainda não está no total. <b>A loja informa o valor e o prazo pelo WhatsApp antes de confirmar o pedido.</b>
+      <div class="shipping-address-summary">${escapeHtml(address)}</div>`;
+    updateCheckoutTotals();
     return;
   }
 
@@ -4749,7 +4773,8 @@ async function onSubmitOrder(e) {
     }
   }
 
-  if(!checkoutDeliveryDetails()){
+  const isPac = state.shippingMethod === "delivery" && state.shippingQuote?.type === "pac";
+  if(!isPac&&!checkoutDeliveryDetails()){
     errorEl.textContent='Calcule a entrega antes de concluir o pedido. Confira o endereço e tente novamente, ou escolha retirada sem taxa.';
     setCheckoutStage('shipping');return;
   }
@@ -4817,7 +4842,10 @@ async function onSubmitOrder(e) {
   // pedido é buscado à parte logo abaixo, por uma função que só devolve
   // esse único número (ver get_order_number no supabase-schema.sql).
 
-  if (orderError) {
+  // Pedido pelos Correios não tem distância de motoboy. Se o banco não aceitar
+  // o registro, o cliente ainda envia o pedido completo pelo WhatsApp.
+  if (orderError && isPac) console.error("Pedido pelos Correios não registrado:", orderError.message);
+  if (orderError && !isPac) {
     if (waWindow) waWindow.close();
     state.checkoutSubmitted = false;
     errorEl.textContent = "Não foi possível registrar o pedido: " + orderError.message;
@@ -4827,6 +4855,7 @@ async function onSubmitOrder(e) {
   }
 
   let orderNumber = null;
+  if (!orderError) {
   const { data: orderNumberData, error: orderNumberError } = await supabaseClient.rpc("get_order_number", { p_order_id: orderId });
   if (orderNumberError) {
     console.error("Erro ao buscar número do pedido:", orderNumberError.message);
@@ -4899,6 +4928,7 @@ async function onSubmitOrder(e) {
       console.error("mark_coupon_phone_used:", markUsedError.message);
     }
   }
+  }
 
   const message = buildWhatsAppMessage({
     name, whatsapp, instagram, notes, items, subtotal, discount, campaignDiscount, couponDiscount,
@@ -4906,7 +4936,7 @@ async function onSubmitOrder(e) {
     couponCode: coupon ? coupon.code : null, total, payment: state.payment, giftWraps,
     shippingMethod: state.shippingMethod, shippingQuote: state.shippingQuote,
     shippingComplement: state.checkoutDraft.shippingComplement
-  });
+  }) + (orderError ? "\n\nPedido ainda sem número: a loja registra ao confirmar o frete." : "");
   const waUrl = `https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
   trackEvent("whatsapp_open");
   if (waWindow) waWindow.location.href = waUrl;
@@ -4972,7 +5002,7 @@ function buildWhatsAppMessage({
     lines.push(`Entrega: A confirmar pelo WhatsApp`);
   }
 
-  lines.push(`Total${shippingQuote?.type === "pac" ? " parcial (sem PAC)" : ""}: ${formatBRL(total)}`);
+  lines.push(`Total${shippingQuote?.type === "pac" ? " parcial (sem o frete dos Correios)" : ""}: ${formatBRL(total)}`);
   lines.push(`Sinal para confirmar o pedido (${Math.round(DEPOSIT_RATE * 100)}%): ${formatBRL(total * DEPOSIT_RATE)}`);
   lines.push(`Pagamento: ${payment === "credito" ? "Cartão de crédito" : "Pix / à vista"}`);
   if (payment === "pix") {
@@ -4997,7 +5027,7 @@ function renderSuccess() {
     <main class="mx-auto flex max-w-lg flex-col items-center px-4 py-16 text-center">
       <h1 class="mb-2 text-xl font-semibold text-navy-900">Falta só enviar no WhatsApp</h1>
       ${state.lastOrderNumber ? `<p class="mb-1 text-sm font-medium text-navy-800">Pedido Nº ${String(state.lastOrderNumber).padStart(6, "0")}</p>` : ""}
-      <p class="mb-4 text-sm text-navy-600">Seu pedido está anotado. Toque em “Enviar” na conversa do WhatsApp para a Iluminart confirmar. Se a conversa não abriu, use o botão abaixo.</p>
+      <p class="mb-4 text-sm text-navy-600">Seu pedido está pronto para envio. Toque em “Enviar” na conversa do WhatsApp para a Iluminart confirmar. Se a conversa não abriu, use o botão abaixo.</p>
       <div class="order-final-actions">
         <a id="success-whatsapp" class="order-final-primary" href="${escapeHtml(state.lastOrderWaUrl)}" target="_blank" rel="noopener">Abrir WhatsApp</a>
         ${state.lastOrderPayment === "pix" ? `<button type="button" id="success-copy-pix" class="order-final-secondary">Copiar chave Pix</button>
