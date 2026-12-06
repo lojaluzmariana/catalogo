@@ -104,9 +104,9 @@ async function deleteRow(row){
 
 function update(){
   const values={};const problems=[];
-  for(const id of ids){const input=$(id);if(Object.hasOwn(FIXED,id))input.value=FIXED[id].toLocaleString('pt-BR',{useGrouping:false,minimumFractionDigits:['energy','printer','installment'].includes(id)?2:0});const n=parseNumber(input.value);values[id]=n;let message='';if(input.value.trim()==='')message='Preencha '+input.dataset.label.toLowerCase()+'.';else if(!Number.isFinite(n)||n<0)message=input.dataset.label+': use um número válido, sem valor negativo.';else if(positive.has(id)&&n<=0)message=input.dataset.label+': informe um valor maior que zero.';else if(['hours','minutes','units'].includes(id)&&!Number.isInteger(n))message=input.dataset.label+': use um número inteiro.';else if(id==='minutes'&&n>59)message='Minutos de impressão: use um valor de 0 a 59.';else if(id==='failure'&&n>100)message='Taxa de falhas: use um valor entre 0 e 100%.';else if(id==='markup'&&n<60)message='O lucro sobre o custo deve ser de pelo menos 60%.';else if(id==='monthlyHours'&&n>744)message='Horas produtivas: o máximo é 744 h por mês para uma impressora.';input.setAttribute('aria-invalid',message&&input.value.trim()!==''?'true':'false');if(message)problems.push(message);}
+  for(const id of ids){const input=$(id);if(Object.hasOwn(FIXED,id))input.value=FIXED[id].toLocaleString('pt-BR',{useGrouping:false,minimumFractionDigits:['energy','printer','installment'].includes(id)?2:0});const n=parseNumber(input.value);values[id]=n;let message='';if(input.value.trim()==='')message='Preencha '+input.dataset.label.toLowerCase()+'.';else if(!Number.isFinite(n)||n<0)message=input.dataset.label+': use um número válido, sem valor negativo.';else if(positive.has(id)&&n<=0)message=input.dataset.label+': informe um valor maior que zero.';else if(['hours','minutes','units'].includes(id)&&!Number.isInteger(n))message=input.dataset.label+': use um número inteiro.';else if(id==='minutes'&&n>59)message='Minutos de impressão: use um valor de 0 a 59.';else if(id==='failure'&&n>100)message='Taxa de falhas: use um valor entre 0 e 100%.';else if(id==='markup'&&n<40)message='O lucro sobre o custo deve ser de pelo menos 40%.';else if(id==='monthlyHours'&&n>744)message='Horas produtivas: o máximo é 744 h por mês para uma impressora.';input.setAttribute('aria-invalid',message&&input.value.trim()!==''?'true':'false');if(message)problems.push(message);}
   if(values.hours===0&&values.minutes===0)problems.push('Informe um tempo de impressão maior que zero.');
-  $('projectTitle').textContent=$('project').value.trim()||'Seu projeto';$('monthlyTotal').textContent=money(values.internet+values.installment);$('timeMeta').textContent=Number.isInteger(values.hours)&&Number.isInteger(values.minutes)?`${values.hours} h ${String(values.minutes).padStart(2,'0')} min`:'Tempo a preencher';$('unitsMeta').textContent=Number.isInteger(values.units)&&values.units>0?`${values.units} ${values.units===1?'peça':'peças'}`:'Unidades a preencher';$('profitResult').textContent=Number.isFinite(values.markup)&&values.markup>=60?`Lucro sobre o custo: ${values.markup.toLocaleString('pt-BR')}%`:'Informe um lucro de pelo menos 60%';
+  $('projectTitle').textContent=$('project').value.trim()||'Seu projeto';$('monthlyTotal').textContent=money(values.internet+values.installment);$('timeMeta').textContent=Number.isInteger(values.hours)&&Number.isInteger(values.minutes)?`${values.hours} h ${String(values.minutes).padStart(2,'0')} min`:'Tempo a preencher';$('unitsMeta').textContent=Number.isInteger(values.units)&&values.units>0?`${values.units} ${values.units===1?'peça':'peças'}`:'Unidades a preencher';$('profitResult').textContent=Number.isFinite(values.markup)&&values.markup>=40?`Lucro sobre o custo: ${values.markup.toLocaleString('pt-BR')}%`:'Informe um lucro de pelo menos 40%';
   const r=problems.length?null:calculate(values);if(r&&Object.values(r).some(v=>!Number.isFinite(v)))problems.push('Os valores informados são muito grandes. Revise os dados.');
   for(const id of resultIds)$(id+'Result').textContent=!problems.length?money(r[id]):'—';
   $('exportExcel').disabled=!!problems.length;$('copyExcel').disabled=!!problems.length;$('excelText').value=problems.length?'':excelText($('project').value,values,r);$('copyStatus').textContent='';
@@ -115,7 +115,8 @@ function update(){
   const status=$('status');status.classList.toggle('complete',!problems.length);status.textContent=problems.length?problems.slice(0,3).join(' ')+(problems.length>3?` Faltam mais ${problems.length-3} ajustes.`:''):'Cálculo atualizado. O preço inclui todos os custos acima e o lucro definido.';
 }
 
-const CARD_FEE=0.05,MIN_PROFIT_ON_COST_RATE=0.60;
+// Mínimo aceito: 40% sobre o custo. Preço automático (sem preço manual): 50%.
+const CARD_FEE=0.05,MIN_PROFIT_ON_COST_RATE=0.40,AUTO_PROFIT_ON_COST_RATE=0.50;
 const CARD_RATE_STORAGE_KEY='luz-mariana-card-rates-ton-v1';
 const DEFAULT_CARD_RATE_SETTINGS={customerSurchargeUpTo3:0.05,credit:{1:0.0314,2:0.0538,3:0.0611},debit:0.0136};
 function loadCardRateSettings() {
@@ -150,15 +151,15 @@ function niceCeil(raw) {
   for (const c of candidates) if (c >= raw - 1e-9 && (best === null || c < best)) best = c;
   return round2(best);
 }
-function minimumPromoPriceForCost(cost) {
+function minimumPromoPriceForCost(cost, rate = MIN_PROFIT_ON_COST_RATE) {
   const c = Math.max(0, Number(cost || 0));
   if (c <= 0) return 0;
-  const targetNet = c * (1 + MIN_PROFIT_ON_COST_RATE);
+  const targetNet = c * (1 + rate);
 
   // O painel usa 3x como referência do "crédito até 3x". Como a loja
   // cobra o acréscimo configurado do cliente e depois paga a taxa real da
   // maquininha, calculamos o preço à vista mínimo necessário para que o
-  // LÍQUIDO do crédito em 3x também preserve pelo menos 60% sobre o custo.
+  // LÍQUIDO do crédito em 3x também preserve o lucro pedido sobre o custo.
   const cfg = loadCardRateSettings();
   const surchargeFactor = 1 + Number(cfg.customerSurchargeUpTo3 || 0.05);
   const rate3x = cardRateFor("credito", 3);
@@ -172,13 +173,14 @@ function profitOnCostRate(cost, profit) {
 }
 function calculatePricing(cost) {
   const c = Math.max(0, Number(cost || 0));
-  const promoPrice = minimumPromoPriceForCost(c);
+  const promoPrice = minimumPromoPriceForCost(c, AUTO_PROFIT_ON_COST_RATE);
   const promoProfit = round2(promoPrice - c);
   const promoMargin = promoPrice > 0 ? round2(promoProfit / promoPrice) : 0;
 
   // Preço padrão exibido no catálogo/painel = crédito em até 3x.
   // A base à vista acima já foi elevada, quando necessário, para que o
-  // líquido do crédito de referência não caia abaixo dos 60% sobre custo.
+  // líquido do crédito de referência não caia abaixo dos 50% sobre custo
+  // (preço automático; o piso para preços manuais é 40%).
   const creditPrice = customerCardPriceFromPix(promoPrice, 3);
   const creditRate = cardRateFor("credito", 3);
   const creditNet = round2(creditPrice * (1 - creditRate));
