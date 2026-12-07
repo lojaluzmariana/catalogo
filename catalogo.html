@@ -443,11 +443,6 @@
     margin-top:8px; border-radius:10px; background:#fff; padding:9px 10px;
     color:#52618a; font-size:12px;
   }
-  .shipping-free-badge {
-    display:inline-flex; align-items:center; gap:5px; border-radius:999px;
-    background:#ecfdf3; color:#166534; border:1px solid #bbf7d0;
-    padding:5px 9px; font-size:11px; font-weight:700;
-  }
   .shipping-stale-note {
     margin-top:8px; border-radius:10px; background:#fff7ed; color:#9a3412;
     border:1px solid #fed7aa; padding:8px 10px; font-size:11px; font-weight:600;
@@ -793,7 +788,7 @@
 <link rel="stylesheet" href="catalogo.css?v=20261020-fotos-verticais">
 <style>
 .shop-offer{margin:10px 0 14px;color:#102d4b;line-height:1.45;min-height:112px}.offer-from{display:block;min-height:18px;font-size:11px;color:#647484;margin-bottom:4px}.offer-pix{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}.offer-pix>strong{font-size:26px;font-weight:750;letter-spacing:-.025em;line-height:1.25}.offer-pix>span{font-size:12px;color:#526a59}.offer-credit{margin-top:8px;font-size:13px;color:#536879}.offer-credit>strong{color:#102d4b;font-size:15px}.offer-credit>span{display:block;margin-top:2px;font-size:12px}.offer-credit b{font-weight:600;color:#354e66}.offer-consult{font-size:18px;font-weight:bold}.card-model{margin-bottom:10px;min-height:65px}.card-model label{display:block;font-size:11px;font-weight:600;color:#536879}.card-model select{display:block;width:100%;min-width:0;max-width:100%;margin-top:5px;min-height:44px;padding:9px 7px;border:1px solid #cbd2d9;border-radius:8px;background:#fff;color:#102d4b;font-size:14px}.single-model{display:block;padding-top:24px;font-size:12px;color:#687787}.card-details{display:block;width:100%;min-height:42px;margin-top:3px;padding:9px 5px;border:0;background:transparent!important;color:#536879!important;text-decoration:underline;text-underline-offset:3px;font-size:12px;font-weight:400;cursor:pointer}.card-error{font-size:12px!important;color:#9b2525!important;line-height:1.5;margin:0 0 8px}.card-error:empty{display:none}.product-bottom{margin-top:0;display:flex;flex-direction:column;flex:1;padding-top:0}.product-info h3{min-height:2.8em}.product-bottom>.card-model{margin-top:auto}.product .add,.lm-product-card .lm-product-action{width:100%;min-height:50px;border-radius:9px;background:#102d4b!important;color:white!important;font-size:14px!important;font-weight:700!important;padding:12px 8px!important;justify-content:center}.lm-product-info .shop-offer{margin-top:10px}.lm-product-info .lm-card-price{display:none}#detailPrice{font-size:14px!important}#detailPrice .offer-pix>strong{font-size:28px}@media(max-width:760px){.offer-pix>strong{font-size:23px}.offer-pix>span{font-size:11px}.offer-credit{font-size:12px}.offer-credit>strong{font-size:14px}.offer-credit>span{font-size:11px;line-height:1.5}.shop-offer{min-height:115px}.product .add,.lm-product-card .lm-product-action{font-size:12px!important;min-height:50px}.card-model select{font-size:16px}.card-details{font-size:12px;min-height:44px}}
-</style><link rel="stylesheet" href="storefront-improvements.css?v=8"><script src="storefront-core.js?v=2"></script><script src="model-carousel.js?v=2" defer></script><script src="store-search.js?v=1"></script><script src="category-utils.js?v=1"></script><link rel="stylesheet" href="christmas-kits.css?v=1"><script src="christmas-kits.js?v=2"></script><script src="photo-protection.js?v=4"></script><script src="uuid.js?v=1"></script><script src="natal-promotion.js?v=1"></script><script src="delivery-rules.js?v=4"></script></head>
+</style><link rel="stylesheet" href="storefront-improvements.css?v=8"><script src="storefront-core.js?v=2"></script><script src="model-carousel.js?v=2" defer></script><script src="store-search.js?v=1"></script><script src="category-utils.js?v=1"></script><link rel="stylesheet" href="christmas-kits.css?v=1"><script src="christmas-kits.js?v=2"></script><script src="photo-protection.js?v=4"></script><script src="uuid.js?v=1"></script><script src="natal-promotion.js?v=1"></script><script src="delivery-rules.js?v=4"></script><script src="delivery-consult.js?v=3"></script></head>
 <body class="lm-clean-shop bg-cream-50 text-navy-900 min-h-screen">
 <div id="app"></div>
 
@@ -831,9 +826,6 @@ const STORE_WHATSAPP_NUMBER = "5584991263907";
 const STORE_CNPJ = "68.615.746/0001-43";
 const STORE_ORIGIN_CEP = "59280670";
 const STORE_ORIGIN_ADDRESS = "Rua Alice Medeiros, São José, Macaíba-RN";
-const REDUCED_DELIVERY_RADIUS_KM = 5;
-const REDUCED_DELIVERY_RATE_PER_KM = 1.50;
-const STANDARD_DELIVERY_RATE_PER_KM = 1.80;
 
 // Mostrado nos produtos que não estão marcados como "Em estoque" no
 // painel admin (a maioria — são feitos sob encomenda). Cada produto pode
@@ -2041,16 +2033,6 @@ function formatCep(value) {
   const d = normalizeCep(value);
   return d.length > 5 ? `${d.slice(0,5)}-${d.slice(5)}` : d;
 }
-function haversineDistanceKm(lat1, lon1, lat2, lon2) {
-  const toRad = (n) => n * Math.PI / 180;
-  const R = 6371;
-  const dLat = toRad(Number(lat2) - Number(lat1));
-  const dLon = toRad(Number(lon2) - Number(lon1));
-  const a = Math.sin(dLat/2)**2 +
-    Math.cos(toRad(Number(lat1))) * Math.cos(toRad(Number(lat2))) *
-    Math.sin(dLon/2)**2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-}
 function checkoutDeliveryDetails(){
  if(state.shippingMethod==='pickup')return LMDelivery.normalize({method:'pickup'});
  if(state.shippingQuote?.type!=='motoboy')return null;
@@ -2069,109 +2051,10 @@ function shippingSummaryText() {
   if (state.shippingQuote.type === "pac") return "Entrega a combinar, via Correios";
   return "Entrega a confirmar";
 }
-function coordinateFromBrasilApi(data) {
-  const c = data?.location?.coordinates;
-  if (!c) return null;
-  const lat = Number(c.latitude), lon = Number(c.longitude);
-  return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
-}
 async function fetchCepData(cep) {
   const clean = normalizeCep(cep);
   if (clean.length !== 8) throw new Error("CEP inválido.");
-  try {
-    const r = await fetch(`https://brasilapi.com.br/api/cep/v2/${clean}`);
-    if (r.ok) return await r.json();
-  } catch (_err) {}
-  // Reserva: alguns CEPs válidos não existem no primeiro serviço.
-  const r = await fetch(`https://viacep.com.br/ws/${clean}/json/`);
-  const d = r.ok ? await r.json() : null;
-  if (!d || d.erro || !d.localidade) throw new Error("CEP não encontrado.");
-  return { cep: clean, street: d.logradouro || "", neighborhood: d.bairro || "", city: d.localidade, state: d.uf || "" };
-}
-async function geocodeWithNominatim({ street = "", number = "", neighborhood = "", city = "", stateUf = "", cep = "" } = {}) {
-  try {
-    const params = new URLSearchParams({
-      format: "jsonv2",
-      limit: "1",
-      country: "Brazil",
-      addressdetails: "1",
-    });
-    if (street) params.set("street", `${number ? number + " " : ""}${street}`.trim());
-    if (city) params.set("city", city);
-    if (stateUf) params.set("state", stateUf);
-    if (cep) params.set("postalcode", normalizeCep(cep));
-
-    const r = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
-      headers: { "Accept": "application/json" }
-    });
-    if (!r.ok) return null;
-    const data = await r.json();
-    if (!Array.isArray(data) || !data[0]) return null;
-    const lat = Number(data[0].lat), lon = Number(data[0].lon);
-    return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
-  } catch (_err) { return null; }
-}
-
-async function geocodeWithPhoton(addressText) {
-  try {
-    const r = await fetch(`https://photon.komoot.io/api/?limit=1&q=${encodeURIComponent(addressText)}`);
-    if (!r.ok) return null;
-    const data = await r.json();
-    const coords = data?.features?.[0]?.geometry?.coordinates;
-    if (!Array.isArray(coords) || coords.length < 2) return null;
-    const lon = Number(coords[0]), lat = Number(coords[1]);
-    return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
-  } catch (_err) { return null; }
-}
-
-async function geocodeAddressRobust({ street = "", number = "", neighborhood = "", city = "", stateUf = "", cep = "" } = {}) {
-  let coords = await geocodeWithNominatim({ street, number, neighborhood, city, stateUf, cep });
-  if (coords) return coords;
-
-  const full = [street, number, neighborhood, city, stateUf, cep ? `CEP ${formatCep(cep)}` : "", "Brasil"]
-    .filter(Boolean).join(", ");
-  coords = await geocodeWithPhoton(full);
-  if (coords) return coords;
-
-  const withoutNumber = [street, neighborhood, city, stateUf, "Brasil"].filter(Boolean).join(", ");
-  coords = await geocodeWithPhoton(withoutNumber);
-  if (coords) return coords;
-
-  return geocodeWithNominatim({ street, city, stateUf });
-}
-
-async function coordinateForCepData(data, number = "", explicitAddress = "") {
-  const structured = {
-    street: data?.street || "",
-    number,
-    neighborhood: data?.neighborhood || "",
-    city: data?.city || "",
-    stateUf: data?.state || "",
-    cep: data?.cep || "",
-  };
-
-  if (explicitAddress) {
-    const photon = await geocodeWithPhoton(explicitAddress);
-    if (photon) return photon;
-  }
-
-  const geocoded = await geocodeAddressRobust(structured);
-  if (geocoded) return geocoded;
-
-  return coordinateFromBrasilApi(data);
-}
-
-async function drivingDistanceKm(origin, destination) {
-  try {
-    const url = `https://router.project-osrm.org/route/v1/driving/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=false`;
-    const response = await fetch(url);
-    if (!response.ok) return null;
-    const data = await response.json();
-    const meters = Number(data?.routes?.[0]?.distance);
-    return Number.isFinite(meters) && meters > 0 ? meters / 1000 : null;
-  } catch (_err) {
-    return null;
-  }
+  return LMDeliveryConsult.address(clean);
 }
 function loadSavedShippingAddress() {
   try {
@@ -2465,155 +2348,51 @@ async function calculateShippingQuote() {
   quoteBox.className = "shipping-quote-box";
   quoteBox.textContent = "Calculando a melhor forma de entrega…";
 
+  const address = [
+    fields.street, fields.number, fields.neighborhood,
+    fields.city, fields.stateUf, fields.cep ? `CEP ${formatCep(fields.cep)}` : ""
+  ].filter(Boolean).join(", ");
+
+  let distanceKm = null;
   try {
-    const originData = await fetchCepData(STORE_ORIGIN_CEP);
-    const originCoords = await coordinateForCepData(
-      originData, "", `${STORE_ORIGIN_ADDRESS}, CEP ${formatCep(STORE_ORIGIN_CEP)}, Brasil`
-    );
-
-    let destinationData = {
-      street: fields.street,
-      neighborhood: fields.neighborhood,
-      city: fields.city,
-      state: fields.stateUf,
+    const cepData = fields.cep.length === 8 ? await fetchCepData(fields.cep).catch(() => ({})) : {};
+    distanceKm = await LMDeliveryConsult.distance({
+      ...cepData,
       cep: fields.cep,
-    };
-
-    if (fields.cep.length === 8) {
-      try {
-        const cepData = await fetchCepData(fields.cep);
-        destinationData = {
-          ...cepData,
-          street: fields.street || cepData.street,
-          neighborhood: fields.neighborhood || cepData.neighborhood,
-          city: fields.city || cepData.city,
-          state: fields.stateUf || cepData.state,
-        };
-      } catch (_err) {}
-    }
-
-    const destinationAddressText = [
-      fields.street, fields.number, fields.neighborhood,
-      fields.city, fields.stateUf, fields.cep ? `CEP ${formatCep(fields.cep)}` : "", "Brasil"
-    ].filter(Boolean).join(", ");
-
-    let destinationCoords = await geocodeAddressRobust({
       street: fields.street,
       number: fields.number,
       neighborhood: fields.neighborhood,
       city: fields.city,
-      stateUf: fields.stateUf,
-      cep: fields.cep,
+      state: fields.stateUf,
     });
+  } catch (_err) {}
 
-    if (!destinationCoords) {
-      destinationCoords = await coordinateForCepData(
-        destinationData, fields.number, destinationAddressText
-      );
-    }
-
-    const address = [
-      fields.street, fields.number, fields.neighborhood,
-      fields.city, fields.stateUf, fields.cep ? `CEP ${formatCep(fields.cep)}` : ""
-    ].filter(Boolean).join(", ");
-
-    if (!originCoords || !destinationCoords) {
-      state.shippingQuote = { type:"manual", fee:0, cep:formatCep(fields.cep), address };
-      state.shippingQuoteStale = false;
-      quoteBox.className = "shipping-quote-box is-error";
-      quoteBox.innerHTML = `<b>Não conseguimos calcular a distância automaticamente.</b><br>
-        Confira o endereço e tente novamente. Para finalizar com entrega, o frete precisa estar calculado; retirada no local não tem taxa.
-        ${address ? `<div class="shipping-address-summary">${escapeHtml(address)}</div>` : ""}
-        <button type="button" id="ck-continue-manual-shipping" class="mt-3 large-touch-action w-full rounded-lg border border-navy-200 bg-white px-3 py-2 font-semibold text-navy-700">Tentar calcular o frete novamente</button>`;
-      updateCheckoutTotals();
-      return;
-    }
-
-    const roadDistance = await drivingDistanceKm(originCoords, destinationCoords);
-    const straightDistance = haversineDistanceKm(originCoords.lat, originCoords.lon, destinationCoords.lat, destinationCoords.lon);
-    let distanceKm = roadDistance;
-
-    if (!Number.isFinite(distanceKm) || distanceKm < 0.05) {
-      const retryOrigin = await geocodeWithPhoton(`${STORE_ORIGIN_ADDRESS}, Macaíba, RN, Brasil`);
-      const retryDestination = await geocodeWithPhoton(
-        [fields.street, fields.number, fields.neighborhood, fields.city, fields.stateUf, "Brasil"]
-          .filter(Boolean).join(", ")
-      );
-
-      if (retryOrigin && retryDestination) {
-        const retryRoad = await drivingDistanceKm(retryOrigin, retryDestination);
-        const retryStraight = haversineDistanceKm(
-          retryOrigin.lat, retryOrigin.lon,
-          retryDestination.lat, retryDestination.lon
-        );
-        const retryDistance = retryRoad;
-        if (Number.isFinite(retryDistance) && retryDistance >= 0.05) {
-          distanceKm = retryDistance;
-        }
-      }
-    }
-
-    if (!Number.isFinite(distanceKm) || distanceKm < 0.05) {
-      state.shippingQuote = {
-        type: "manual",
-        fee: 0,
-        cep: formatCep(fields.cep),
-        address
-      };
-      state.shippingQuoteStale = false;
-      quoteBox.className = "shipping-quote-box is-error";
-      quoteBox.innerHTML = `<b>Não conseguimos calcular a distância com segurança.</b><br>
-        Confira o endereço e tente novamente. Para finalizar com entrega, o frete precisa estar calculado; retirada no local não tem taxa.
-        <div class="shipping-address-summary">${escapeHtml(address)}</div>
-        <button type="button" id="ck-continue-manual-shipping" class="mt-3 large-touch-action w-full rounded-lg border border-navy-200 bg-white px-3 py-2 font-semibold text-navy-700">Tentar calcular o frete novamente</button>`;
-      updateCheckoutTotals();
-      return;
-    }
-
-    if (LMDelivery.motoboy(fields.stateUf, fields.city, distanceKm)) {
-      distanceKm=Math.round(distanceKm*100)/100;
-      const fee=LMDelivery.fee(distanceKm),calculatedFee=fee,rate=1,isFreeDelivery=false;
-
-      state.shippingQuote = {
-        type:"motoboy",
-        fee,
-        calculatedFee,
-        free: isFreeDelivery,
-        rate,
-        distanceKm,
-        cep:formatCep(fields.cep),
-        address
-      };
-
-      state.shippingQuoteStale = false;
-      quoteBox.className = "shipping-quote-box is-ready";
-      quoteBox.innerHTML = `<b>Entrega por motoboy disponível</b><br>
-        Distância estimada do trajeto: <b>${distanceKm.toFixed(2).replace(".", ",")} km</b><br>
-        ${isFreeDelivery ? `<span class="shipping-free-badge mt-2">Entrega grátis</span>` : `<b>Valor da entrega: ${formatBRL(fee)}</b>`}
-        <div class="shipping-address-summary">${escapeHtml(address)}</div>
-        <p class="mt-2 text-xs text-navy-600"><b>Prazo da entrega:</b> horário combinado após a finalização do pedido.</p>
-        <p class="mt-1 text-[11px] text-navy-500">Estimativa baseada na localização do endereço. A loja confirma os dados antes do envio.</p>`;
-    } else {
-      arrangeDelivery();
-
-    }
-    updateCheckoutTotals();
-  } catch (err) {
-    const address = [
-      fields.street, fields.number, fields.neighborhood,
-      fields.city, fields.stateUf, fields.cep ? `CEP ${formatCep(fields.cep)}` : ""
-    ].filter(Boolean).join(", ");
+  if (distanceKm === null) {
     state.shippingQuote = { type:"manual", fee:0, cep:formatCep(fields.cep), address };
     state.shippingQuoteStale = false;
     quoteBox.className = "shipping-quote-box is-error";
-    quoteBox.innerHTML = `<b>O serviço de mapa não respondeu agora.</b><br>
+    quoteBox.innerHTML = `<b>Não conseguimos calcular a distância agora.</b><br>
       Confira o endereço e tente novamente. Para finalizar com entrega, o frete precisa estar calculado; retirada no local não tem taxa.
-      ${address ? `<div class="shipping-address-summary">${escapeHtml(address)}</div>` : ""}
+      <div class="shipping-address-summary">${escapeHtml(address)}</div>
       <button type="button" id="ck-continue-manual-shipping" class="mt-3 large-touch-action w-full rounded-lg border border-navy-200 bg-white px-3 py-2 font-semibold text-navy-700">Tentar calcular o frete novamente</button>`;
     updateCheckoutTotals();
+    return;
   }
-}
 
+  if (!LMDelivery.motoboy(fields.stateUf, fields.city, distanceKm)) { arrangeDelivery(); return; }
+
+  const fee = LMDelivery.fee(distanceKm);
+  state.shippingQuote = { type:"motoboy", fee, distanceKm, cep:formatCep(fields.cep), address };
+  state.shippingQuoteStale = false;
+  quoteBox.className = "shipping-quote-box is-ready";
+  quoteBox.innerHTML = `<b>Entrega por motoboy disponível</b><br>
+    Distância estimada do trajeto: <b>${distanceKm.toFixed(2).replace(".", ",")} km</b><br>
+    <b>Valor da entrega: ${formatBRL(fee)}</b>
+    <div class="shipping-address-summary">${escapeHtml(address)}</div>
+    <p class="mt-2 text-xs text-navy-600"><b>Prazo da entrega:</b> horário combinado após a finalização do pedido.</p>
+    <p class="mt-1 text-[11px] text-navy-500">Estimativa baseada na localização do endereço. A loja confirma os dados antes do envio.</p>`;
+  updateCheckoutTotals();
+}
 /* Soma antes de aplicar o cupom (itens do carrinho + embalagens de presente). */
 function subtotalBeforeDiscount() {
   return cartTotal() + giftWrapTotalPrice();
@@ -3916,7 +3695,7 @@ function renderCheckout() {
         </div>
         <div id="ck-shipping-line" class="flex items-center justify-between border-b border-navy-50 py-2 text-sm text-navy-700">
           <span id="ck-shipping-label">${escapeHtml(shippingSummaryText())}</span>
-          <span id="ck-shipping-value">${state.shippingMethod === "delivery" && state.shippingQuote?.type === "motoboy" ? (state.shippingQuote.free ? "Grátis" : formatBRL(shippingFeeAmount())) : state.shippingMethod === "pickup" ? "R$ 0,00" : state.shippingQuote?.type === "pac" ? "A combinar" : "A calcular"}</span>
+          <span id="ck-shipping-value">${state.shippingMethod === "delivery" && state.shippingQuote?.type === "motoboy" ? formatBRL(shippingFeeAmount()) : state.shippingMethod === "pickup" ? "R$ 0,00" : state.shippingQuote?.type === "pac" ? "A combinar" : "A calcular"}</span>
         </div>
         <div class="mt-2 flex items-center justify-between border-t border-navy-100 pt-2 text-base font-semibold text-navy-900">
           <span>Total</span>
@@ -4058,7 +3837,7 @@ function renderCheckout() {
             <div id="ck-shipping-quote" class="shipping-quote-box mt-3 ${state.shippingQuote?.type === "motoboy" ? "is-ready" : state.shippingQuote?.type === "pac" ? "is-pac" : ""}">
               ${state.shippingQuote
                 ? state.shippingQuote.type === "motoboy"
-                  ? `<b>Motoboy disponível</b><br>${state.shippingQuote.distanceKm.toFixed(2).replace(".", ",")} km · ${state.shippingQuote.free ? `<span class="shipping-free-badge">Entrega grátis</span>` : `<b>Valor da entrega: ${formatBRL(state.shippingQuote.fee)}</b>`}${state.shippingQuote.address ? `<div class="shipping-address-summary">${escapeHtml(state.shippingQuote.address)}</div>` : ""}<p class="mt-2 text-xs text-navy-600"><b>Prazo:</b> horário combinado após a finalização do pedido.</p>`
+                  ? `<b>Motoboy disponível</b><br>${state.shippingQuote.distanceKm.toFixed(2).replace(".", ",")} km · <b>Valor da entrega: ${formatBRL(state.shippingQuote.fee)}</b>${state.shippingQuote.address ? `<div class="shipping-address-summary">${escapeHtml(state.shippingQuote.address)}</div>` : ""}<p class="mt-2 text-xs text-navy-600"><b>Prazo:</b> horário combinado após a finalização do pedido.</p>`
                   : state.shippingQuote.type === "pac"
                     ? `<b>Entrega a combinar</b><br>Envio via Correios. <b>A loja combina o valor e o prazo com você pelo WhatsApp.</b> O frete não está no total.${state.shippingQuote.address ? `<div class="shipping-address-summary">${escapeHtml(state.shippingQuote.address)}</div>` : ""}`
                     : `Entrega a confirmar pelo WhatsApp.`
@@ -4484,7 +4263,7 @@ function updateCheckoutTotals() {
     shippingValueEl.textContent = state.shippingMethod === "pickup"
       ? "R$ 0,00"
       : state.shippingQuote?.type === "motoboy"
-        ? (state.shippingQuote.free ? "Grátis" : formatBRL(shippingFeeAmount()))
+        ? formatBRL(shippingFeeAmount())
         : state.shippingQuote?.type === "pac" ? "A combinar" : "A calcular";
   }
 
@@ -4800,7 +4579,7 @@ async function onSubmitOrder(e) {
   const shippingNote = state.shippingMethod === "pickup"
     ? "Retirada a combinar"
     : state.shippingQuote?.type === "motoboy"
-      ? `Entrega por motoboy: ${state.shippingQuote.distanceKm.toFixed(2)} km, valor ${state.shippingQuote.free ? "Grátis" : formatBRL(state.shippingQuote.fee)}. Endereço: ${state.shippingQuote.address || ""}${state.checkoutDraft.shippingComplement ? `, complemento: ${state.checkoutDraft.shippingComplement}` : ""}`
+      ? `Entrega por motoboy: ${state.shippingQuote.distanceKm.toFixed(2)} km, valor ${formatBRL(state.shippingQuote.fee)}. Endereço: ${state.shippingQuote.address || ""}${state.checkoutDraft.shippingComplement ? `, complemento: ${state.checkoutDraft.shippingComplement}` : ""}`
       : state.shippingQuote?.type === "pac"
         ? `Entrega a combinar, via Correios. Endereço: ${state.shippingQuote.address || ""}${state.checkoutDraft.shippingComplement ? `, complemento: ${state.checkoutDraft.shippingComplement}` : ""}`
         : `Entrega a confirmar. Endereço: ${[
@@ -4986,7 +4765,7 @@ function buildWhatsAppMessage({
   if (shippingMethod === "pickup") {
     lines.push(`Entrega/retirada: Retirada a combinar`);
   } else if (shippingQuote?.type === "motoboy") {
-    lines.push(`Entrega: Motoboy — ${shippingQuote.distanceKm.toFixed(2).replace(".", ",")} km — ${shippingQuote.free ? "Grátis" : formatBRL(shippingQuote.fee)}`);
+    lines.push(`Entrega: Motoboy — ${shippingQuote.distanceKm.toFixed(2).replace(".", ",")} km — ${formatBRL(shippingQuote.fee)}`);
     lines.push(`Endereço: ${shippingQuote.address}${shippingComplement ? `, ${shippingComplement}` : ""}`);
   } else if (shippingQuote?.type === "pac") {
     lines.push(`Entrega: A combinar, via Correios`);
