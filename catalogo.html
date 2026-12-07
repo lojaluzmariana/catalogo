@@ -824,8 +824,6 @@ const SUPABASE_URL = "https://xgcsdpqaqxstcfwgwaxw.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhnY3NkcHFhcXhzdGNmd2d3YXh3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY4MDE3MTQsImV4cCI6MjEwMjM3NzcxNH0.WFYm2q4ljkQMRiaQzhJ-yf01wj80xsO0ykmH7jhtUoo";
 const STORE_WHATSAPP_NUMBER = "5584991263907";
 const STORE_CNPJ = "68.615.746/0001-43";
-const STORE_ORIGIN_CEP = "59280670";
-const STORE_ORIGIN_ADDRESS = "Rua Alice Medeiros, São José, Macaíba-RN";
 
 // Mostrado nos produtos que não estão marcados como "Em estoque" no
 // painel admin (a maioria — são feitos sob encomenda). Cada produto pode
@@ -2329,12 +2327,13 @@ async function calculateShippingQuote() {
     return;
   }
 
+  const address = [
+    fields.street, fields.number, fields.neighborhood,
+    fields.city, fields.stateUf, fields.cep ? `CEP ${formatCep(fields.cep)}` : ""
+  ].filter(Boolean).join(", ");
+
   // Fora da área do motoboy (regra em LMDelivery.motoboy), a entrega é a combinar.
   const arrangeDelivery = () => {
-    const address = [
-      fields.street, fields.number, fields.neighborhood,
-      fields.city, fields.stateUf, fields.cep ? `CEP ${formatCep(fields.cep)}` : ""
-    ].filter(Boolean).join(", ");
     state.shippingQuote = { type:"pac", fee:0, cep:formatCep(fields.cep), address };
     state.shippingQuoteStale = false;
     quoteBox.className = "shipping-quote-box is-pac";
@@ -2347,11 +2346,6 @@ async function calculateShippingQuote() {
 
   quoteBox.className = "shipping-quote-box";
   quoteBox.textContent = "Calculando a melhor forma de entrega…";
-
-  const address = [
-    fields.street, fields.number, fields.neighborhood,
-    fields.city, fields.stateUf, fields.cep ? `CEP ${formatCep(fields.cep)}` : ""
-  ].filter(Boolean).join(", ");
 
   let distanceKm = null;
   try {
@@ -3843,7 +3837,7 @@ function renderCheckout() {
                     : `Entrega a confirmar pelo WhatsApp.`
                 : `${state.shippingAddressMode === "cep" ? "Informe o CEP. O endereço será preenchido automaticamente." : "Preencha o endereço para calcular a entrega."}`}
             </div>
-            <p class="mt-2 text-[11px] text-navy-500">Ponto de saída: ${STORE_ORIGIN_ADDRESS} · CEP ${formatCep(STORE_ORIGIN_CEP)}.</p>
+            <p class="mt-2 text-[11px] text-navy-500">Ponto de saída: ${LMDelivery.pickup}.</p>
           </div>
         </div>
 
