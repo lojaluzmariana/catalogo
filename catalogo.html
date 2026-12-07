@@ -793,7 +793,7 @@
 <link rel="stylesheet" href="catalogo.css?v=20261020-fotos-verticais">
 <style>
 .shop-offer{margin:10px 0 14px;color:#102d4b;line-height:1.45;min-height:112px}.offer-from{display:block;min-height:18px;font-size:11px;color:#647484;margin-bottom:4px}.offer-pix{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}.offer-pix>strong{font-size:26px;font-weight:750;letter-spacing:-.025em;line-height:1.25}.offer-pix>span{font-size:12px;color:#526a59}.offer-credit{margin-top:8px;font-size:13px;color:#536879}.offer-credit>strong{color:#102d4b;font-size:15px}.offer-credit>span{display:block;margin-top:2px;font-size:12px}.offer-credit b{font-weight:600;color:#354e66}.offer-consult{font-size:18px;font-weight:bold}.card-model{margin-bottom:10px;min-height:65px}.card-model label{display:block;font-size:11px;font-weight:600;color:#536879}.card-model select{display:block;width:100%;min-width:0;max-width:100%;margin-top:5px;min-height:44px;padding:9px 7px;border:1px solid #cbd2d9;border-radius:8px;background:#fff;color:#102d4b;font-size:14px}.single-model{display:block;padding-top:24px;font-size:12px;color:#687787}.card-details{display:block;width:100%;min-height:42px;margin-top:3px;padding:9px 5px;border:0;background:transparent!important;color:#536879!important;text-decoration:underline;text-underline-offset:3px;font-size:12px;font-weight:400;cursor:pointer}.card-error{font-size:12px!important;color:#9b2525!important;line-height:1.5;margin:0 0 8px}.card-error:empty{display:none}.product-bottom{margin-top:0;display:flex;flex-direction:column;flex:1;padding-top:0}.product-info h3{min-height:2.8em}.product-bottom>.card-model{margin-top:auto}.product .add,.lm-product-card .lm-product-action{width:100%;min-height:50px;border-radius:9px;background:#102d4b!important;color:white!important;font-size:14px!important;font-weight:700!important;padding:12px 8px!important;justify-content:center}.lm-product-info .shop-offer{margin-top:10px}.lm-product-info .lm-card-price{display:none}#detailPrice{font-size:14px!important}#detailPrice .offer-pix>strong{font-size:28px}@media(max-width:760px){.offer-pix>strong{font-size:23px}.offer-pix>span{font-size:11px}.offer-credit{font-size:12px}.offer-credit>strong{font-size:14px}.offer-credit>span{font-size:11px;line-height:1.5}.shop-offer{min-height:115px}.product .add,.lm-product-card .lm-product-action{font-size:12px!important;min-height:50px}.card-model select{font-size:16px}.card-details{font-size:12px;min-height:44px}}
-</style><link rel="stylesheet" href="storefront-improvements.css?v=8"><script src="storefront-core.js?v=2"></script><script src="model-carousel.js?v=2" defer></script><script src="store-search.js?v=1"></script><script src="category-utils.js?v=1"></script><link rel="stylesheet" href="christmas-kits.css?v=1"><script src="christmas-kits.js?v=2"></script><script src="photo-protection.js?v=4"></script><script src="uuid.js?v=1"></script><script src="natal-promotion.js?v=1"></script><script src="delivery-rules.js?v=1"></script></head>
+</style><link rel="stylesheet" href="storefront-improvements.css?v=8"><script src="storefront-core.js?v=2"></script><script src="model-carousel.js?v=2" defer></script><script src="store-search.js?v=1"></script><script src="category-utils.js?v=1"></script><link rel="stylesheet" href="christmas-kits.css?v=1"><script src="christmas-kits.js?v=2"></script><script src="photo-protection.js?v=4"></script><script src="uuid.js?v=1"></script><script src="natal-promotion.js?v=1"></script><script src="delivery-rules.js?v=2"></script></head>
 <body class="lm-clean-shop bg-cream-50 text-navy-900 min-h-screen">
 <div id="app"></div>
 
@@ -831,7 +831,6 @@ const STORE_WHATSAPP_NUMBER = "5584991263907";
 const STORE_CNPJ = "68.615.746/0001-43";
 const STORE_ORIGIN_CEP = "59280670";
 const STORE_ORIGIN_ADDRESS = "Rua Alice Medeiros, São José, Macaíba-RN";
-const LOCAL_DELIVERY_MAX_DISTANCE_KM = 1000;
 const REDUCED_DELIVERY_RADIUS_KM = 5;
 const REDUCED_DELIVERY_RATE_PER_KM = 1.50;
 const STANDARD_DELIVERY_RATE_PER_KM = 1.80;
@@ -2067,7 +2066,7 @@ function shippingSummaryText() {
   if (state.shippingQuote.type === "motoboy") {
     return `Motoboy · ${state.shippingQuote.distanceKm.toFixed(2).replace(".", ",")} km`;
   }
-  if (state.shippingQuote.type === "pac") return "Correios PAC";
+  if (state.shippingQuote.type === "pac") return "Entrega a combinar, via Correios";
   return "Entrega a confirmar";
 }
 function coordinateFromBrasilApi(data) {
@@ -2447,8 +2446,8 @@ async function calculateShippingQuote() {
     return;
   }
 
-  // Motoboy só dentro do RN. Para os outros estados, o envio é pelos Correios.
-  if (fields.stateUf !== "RN") {
+  // Fora da área do motoboy (regra em LMDelivery.motoboy), a entrega é a combinar.
+  const arrangeDelivery = () => {
     const address = [
       fields.street, fields.number, fields.neighborhood,
       fields.city, fields.stateUf, fields.cep ? `CEP ${formatCep(fields.cep)}` : ""
@@ -2456,12 +2455,12 @@ async function calculateShippingQuote() {
     state.shippingQuote = { type:"pac", fee:0, cep:formatCep(fields.cep), address };
     state.shippingQuoteStale = false;
     quoteBox.className = "shipping-quote-box is-pac";
-    quoteBox.innerHTML = `<b>Envio pelos Correios (PAC)</b><br>
-      O frete ainda não está no total. <b>A loja informa o valor e o prazo pelo WhatsApp antes de confirmar o pedido.</b>
+    quoteBox.innerHTML = `<b>Entrega a combinar</b><br>
+      Para este endereço, o envio é via Correios. <b>A loja combina o valor e o prazo com você pelo WhatsApp.</b> O frete não está no total.
       <div class="shipping-address-summary">${escapeHtml(address)}</div>`;
     updateCheckoutTotals();
-    return;
-  }
+  };
+  if (fields.stateUf !== "RN") { arrangeDelivery(); return; }
 
   quoteBox.className = "shipping-quote-box";
   quoteBox.textContent = "Calculando a melhor forma de entrega…";
@@ -2571,7 +2570,7 @@ async function calculateShippingQuote() {
       return;
     }
 
-    if (distanceKm <= LOCAL_DELIVERY_MAX_DISTANCE_KM) {
+    if (LMDelivery.motoboy(fields.stateUf, fields.city, distanceKm)) {
       distanceKm=Math.round(distanceKm*100)/100;
       const fee=LMDelivery.fee(distanceKm),calculatedFee=fee,rate=1,isFreeDelivery=false;
 
@@ -2595,14 +2594,8 @@ async function calculateShippingQuote() {
         <p class="mt-2 text-xs text-navy-600"><b>Prazo da entrega:</b> horário combinado após a finalização do pedido.</p>
         <p class="mt-1 text-[11px] text-navy-500">Estimativa baseada na localização do endereço. A loja confirma os dados antes do envio.</p>`;
     } else {
-      state.shippingQuote = { type:"manual", fee:0, distanceKm, cep:formatCep(fields.cep), address };
-      state.shippingQuoteStale = false;
-      quoteBox.className = "shipping-quote-box is-pac";
-      quoteBox.innerHTML = `<b>Confira o endereço</b><br>
-        Não foi possível confirmar uma rota para entrega local.
-        <b>Fale com a loja para combinar o frete antes de concluir o pedido.</b>
-        <div class="shipping-address-summary">${escapeHtml(address)}</div>
-        <p class="mt-2 text-xs text-navy-600"><b>Prazo da entrega:</b> contado a partir da finalização do pedido, conforme a cotação dos Correios.</p>`;
+      arrangeDelivery();
+
     }
     updateCheckoutTotals();
   } catch (err) {
@@ -2641,7 +2634,7 @@ function couponDiscountAmount() {
 function discountAmount() { return Math.round((campaignDiscountAmount()+couponDiscountAmount())*100)/100; }
 
 /* Total = itens + embalagens − campanhas − cupom + motoboy.
-   O PAC fica fora do total até a cotação oficial. */
+   Entrega a combinar fica fora do total. */
 function orderTotal() {
   return Math.max(0, subtotalBeforeDiscount() - discountAmount() + shippingFeeAmount());
 }
@@ -3923,7 +3916,7 @@ function renderCheckout() {
         </div>
         <div id="ck-shipping-line" class="flex items-center justify-between border-b border-navy-50 py-2 text-sm text-navy-700">
           <span id="ck-shipping-label">${escapeHtml(shippingSummaryText())}</span>
-          <span id="ck-shipping-value">${state.shippingMethod === "delivery" && state.shippingQuote?.type === "motoboy" ? (state.shippingQuote.free ? "Grátis" : formatBRL(shippingFeeAmount())) : state.shippingMethod === "pickup" ? "R$ 0,00" : "A calcular"}</span>
+          <span id="ck-shipping-value">${state.shippingMethod === "delivery" && state.shippingQuote?.type === "motoboy" ? (state.shippingQuote.free ? "Grátis" : formatBRL(shippingFeeAmount())) : state.shippingMethod === "pickup" ? "R$ 0,00" : state.shippingQuote?.type === "pac" ? "A combinar" : "A calcular"}</span>
         </div>
         <div class="mt-2 flex items-center justify-between border-t border-navy-100 pt-2 text-base font-semibold text-navy-900">
           <span>Total</span>
@@ -4067,7 +4060,7 @@ function renderCheckout() {
                 ? state.shippingQuote.type === "motoboy"
                   ? `<b>Motoboy disponível</b><br>${state.shippingQuote.distanceKm.toFixed(2).replace(".", ",")} km · ${state.shippingQuote.free ? `<span class="shipping-free-badge">Entrega grátis</span>` : `<b>Valor da entrega: ${formatBRL(state.shippingQuote.fee)}</b>`}${state.shippingQuote.address ? `<div class="shipping-address-summary">${escapeHtml(state.shippingQuote.address)}</div>` : ""}<p class="mt-2 text-xs text-navy-600"><b>Prazo:</b> horário combinado após a finalização do pedido.</p>`
                   : state.shippingQuote.type === "pac"
-                    ? `<b>Correios PAC</b><br><b>Frete e prazo serão informados antes da confirmação final do pedido.</b>${state.shippingQuote.address ? `<div class="shipping-address-summary">${escapeHtml(state.shippingQuote.address)}</div>` : ""}<p class="mt-2 text-xs text-navy-600"><b>Prazo:</b> contado a partir da finalização do pedido, conforme a cotação dos Correios.</p>`
+                    ? `<b>Entrega a combinar</b><br>Envio via Correios. <b>A loja combina o valor e o prazo com você pelo WhatsApp.</b> O frete não está no total.${state.shippingQuote.address ? `<div class="shipping-address-summary">${escapeHtml(state.shippingQuote.address)}</div>` : ""}`
                     : `Entrega a confirmar pelo WhatsApp.`
                 : `${state.shippingAddressMode === "cep" ? "Informe o CEP. O endereço será preenchido automaticamente." : "Preencha o endereço para calcular a entrega."}`}
             </div>
@@ -4078,7 +4071,7 @@ function renderCheckout() {
         <div class="rounded-xl border border-navy-100 bg-white p-3 text-sm text-navy-600">
           <p class="font-semibold text-navy-900">Prazos do pedido</p>
           <p class="mt-1">${escapeHtml(LMStore.production())}</p><p class="mt-1">${escapeHtml(LMStore.config.shipping_note)}</p>
-          <p class="mt-1"><b>Entrega:</b> o transporte começa após a produção. Motoboy tem horário combinado; PAC segue o prazo informado na cotação.</p>
+          <p class="mt-1"><b>Entrega:</b> o transporte começa após a produção. O horário do motoboy ou o envio via Correios é combinado pelo WhatsApp.</p>
         </div>
 
         <div>
@@ -4492,7 +4485,7 @@ function updateCheckoutTotals() {
       ? "R$ 0,00"
       : state.shippingQuote?.type === "motoboy"
         ? (state.shippingQuote.free ? "Grátis" : formatBRL(shippingFeeAmount()))
-        : "A calcular";
+        : state.shippingQuote?.type === "pac" ? "A combinar" : "A calcular";
   }
 
   state.giftWrapOptions.forEach((g) => {
@@ -4809,7 +4802,7 @@ async function onSubmitOrder(e) {
     : state.shippingQuote?.type === "motoboy"
       ? `Entrega por motoboy: ${state.shippingQuote.distanceKm.toFixed(2)} km, valor ${state.shippingQuote.free ? "Grátis" : formatBRL(state.shippingQuote.fee)}. Endereço: ${state.shippingQuote.address || ""}${state.checkoutDraft.shippingComplement ? `, complemento: ${state.checkoutDraft.shippingComplement}` : ""}`
       : state.shippingQuote?.type === "pac"
-        ? `Envio Correios PAC, valor a calcular. Endereço: ${state.shippingQuote.address || ""}${state.checkoutDraft.shippingComplement ? `, complemento: ${state.checkoutDraft.shippingComplement}` : ""}`
+        ? `Entrega a combinar, via Correios. Endereço: ${state.shippingQuote.address || ""}${state.checkoutDraft.shippingComplement ? `, complemento: ${state.checkoutDraft.shippingComplement}` : ""}`
         : `Entrega a confirmar. Endereço: ${[
             state.checkoutDraft.shippingStreet,
             state.checkoutDraft.shippingNumber,
@@ -4936,7 +4929,7 @@ async function onSubmitOrder(e) {
     couponCode: coupon ? coupon.code : null, total, payment: state.payment, giftWraps,
     shippingMethod: state.shippingMethod, shippingQuote: state.shippingQuote,
     shippingComplement: state.checkoutDraft.shippingComplement
-  }) + (orderError ? "\n\nPedido ainda sem número: a loja registra ao confirmar o frete." : "");
+  }) + (orderError ? "\n\nPedido ainda sem número: a loja registra ao combinar a entrega." : "");
   const waUrl = `https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
   trackEvent("whatsapp_open");
   if (waWindow) waWindow.location.href = waUrl;
@@ -4996,13 +4989,13 @@ function buildWhatsAppMessage({
     lines.push(`Entrega: Motoboy — ${shippingQuote.distanceKm.toFixed(2).replace(".", ",")} km — ${shippingQuote.free ? "Grátis" : formatBRL(shippingQuote.fee)}`);
     lines.push(`Endereço: ${shippingQuote.address}${shippingComplement ? `, ${shippingComplement}` : ""}`);
   } else if (shippingQuote?.type === "pac") {
-    lines.push(`Entrega: Correios PAC — frete a calcular`);
+    lines.push(`Entrega: A combinar, via Correios`);
     lines.push(`Endereço: ${shippingQuote.address}${shippingComplement ? `, ${shippingComplement}` : ""}`);
   } else {
     lines.push(`Entrega: A confirmar pelo WhatsApp`);
   }
 
-  lines.push(`Total${shippingQuote?.type === "pac" ? " parcial (sem o frete dos Correios)" : ""}: ${formatBRL(total)}`);
+  lines.push(`Total${shippingQuote?.type === "pac" ? " parcial (sem o frete)" : ""}: ${formatBRL(total)}`);
   lines.push(`Sinal para confirmar o pedido (${Math.round(DEPOSIT_RATE * 100)}%): ${formatBRL(total * DEPOSIT_RATE)}`);
   lines.push(`Pagamento: ${payment === "credito" ? "Cartão de crédito" : "Pix / à vista"}`);
   if (payment === "pix") {

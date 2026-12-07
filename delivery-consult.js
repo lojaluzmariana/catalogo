@@ -11,15 +11,15 @@ async function locate(d){
  return point(d.location?.coordinates?.latitude,d.location?.coordinates?.longitude)||await nominatim(base);
 }
 async function address(cep){try{return await json('https://brasilapi.com.br/api/cep/v2/'+cep);}catch{const v=await json('https://viacep.com.br/ws/'+cep+'/json/');if(v.erro||!v.localidade)throw new Error('CEP não encontrado');return {street:v.logradouro,neighborhood:v.bairro,city:v.localidade,state:v.uf};}}
-/* Retorna {place, uf, km, fee}. km e fee ficam nulos quando o valor precisa ser confirmado pela loja. */
+/* Retorna {place, uf, km, fee, arrange}. arrange = entrega a combinar, via Correios (ver LMDelivery.motoboy). */
 async function quote(cep){
  const d=await address(cep);
- const result={place:[d.neighborhood,d.city].filter(Boolean).join(', ')+' / '+(d.state||''),uf:d.state||'',km:null,fee:null};
+ const result={place:[d.neighborhood,d.city].filter(Boolean).join(', ')+' / '+(d.state||''),uf:d.state||'',km:null,fee:null,arrange:d.state!=='RN'};
  if(result.uf!=='RN')return result;
  const [from,to]=await Promise.all([photon(ORIGIN),locate({...d,cep})]);
  if(!from||!to)return result;
  try{const meters=Number((await json('https://router.project-osrm.org/route/v1/driving/'+from.lon+','+from.lat+';'+to.lon+','+to.lat+'?overview=false'))?.routes?.[0]?.distance);
-  if(meters>=50){const km=Math.round(meters/10)/100,fee=root.LMDelivery.fee(km);if(Number.isFinite(fee)){result.km=km;result.fee=fee;}}}catch{}
+  if(meters>=50){const km=Math.round(meters/10)/100,fee=root.LMDelivery.fee(km);if(!root.LMDelivery.motoboy(d.state,d.city,km)){result.km=km;result.arrange=true;}else if(Number.isFinite(fee)){result.km=km;result.fee=fee;}}}catch{}
  return result;
 }
 root.LMDeliveryConsult={quote};
