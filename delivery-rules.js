@@ -4,8 +4,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=n=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 function number(v){const s=String(v??'').trim();return /^(?:\d+(?:[.,]\d{1,2})?|[.,]\d{1,2})$/.test(s)?Number(s.replace(',','.')):NaN;}
 function fee(km){const n=number(km);return Number.isFinite(n)&&n>=0&&n<=1000?Math.max(500,Math.round(n*100))/100:NaN;}
-/* Motoboy até 30 km; em Natal e Ceará-Mirim, a qualquer distância. Fora disso, a entrega é a combinar, via Correios. */
-const LOCAL_KM=30,LOCAL_CITIES=['natal','ceara mirim'];
+/* Motoboy até 30 km; nas cidades de LOCAL_CITIES, a qualquer distância. Fora disso, a entrega é a combinar, via Correios. */
+const LOCAL_KM=30,LOCAL_CITIES=['natal','ceara mirim','extremoz','sao jose de mipibu','nisia floresta'];
 function motoboy(uf,city,km){if(String(uf||'').trim().toUpperCase()!=='RN')return false;return LOCAL_CITIES.includes(String(city||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z]+/g,' ').trim())||Number(km)<=LOCAL_KM;}
 function normalize(v={}){if(v.method!=='delivery')return {method:'pickup',distance_km:null,fee:0,pickup,address:'',region:'',reference:''};const km=number(v.distance_km),price=fee(v.distance_km);if(!Number.isFinite(price)||String(v.address||'').trim().length<8||String(v.region||'').trim().length<2)return null;return {method:'delivery',distance_km:km,fee:price,pickup,address:String(v.address).trim().slice(0,1000),region:String(v.region).trim().slice(0,200),reference:String(v.reference||'').trim().slice(0,500)};}
 function text(v){return v?.method==='delivery'?'Entrega · frete '+money(v.fee)+' · '+Number(v.distance_km).toLocaleString('pt-BR')+' km\nEndereço: '+v.address+(v.reference?'\nReferência: '+v.reference:''):'Retirada no local · sem taxa de entrega';}
