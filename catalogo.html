@@ -1239,6 +1239,7 @@ const state = {
   lastOrderPayment: "pix",
   lastOrderWhatsapp: "", // WhatsApp usado nesse último pedido — pré-preenche o rastreio
   trackWhatsapp: "", // WhatsApp digitado na tela de Rastrear pedido
+  trackOrderNumber: "",
   trackLoading: false,
   trackError: null, // mensagem de erro/"não encontrado" da última busca
   trackResults: null, // lista de pedidos encontrados pra esse WhatsApp na última busca (ou null antes de buscar)
@@ -4436,29 +4437,6 @@ async function onWhatsappBlur() {
   if (!state.appliedCoupon) {
     await tryAutoApplyCoupon(formatted || raw);
   }
-
-  msgEl.textContent = "Verificando...";
-
-  const { data, error } = await supabaseClient.rpc("lookup_customer_by_phone", { p_whatsapp: formatted || raw });
-
-  if (error) {
-    console.error("lookup_customer_by_phone:", error.message);
-    msgEl.textContent = "";
-    return;
-  }
-
-  const found = Array.isArray(data) ? data[0] : data;
-  if (found) {
-    const nameField = document.getElementById("ck-name");
-    const instaField = document.getElementById("ck-instagram");
-    if (nameField && !nameField.value.trim() && found.name) nameField.value = found.name;
-    if (instaField && !instaField.value.trim() && found.instagram) instaField.value = found.instagram;
-    msgEl.textContent = found.name ? `Bem-vindo(a) de volta, ${found.name}! Já preenchemos seus dados.` : "Bem-vindo(a) de volta! Já preenchemos seus dados.";
-    msgEl.classList.add("text-emerald-600");
-  } else {
-    msgEl.textContent = "";
-    msgEl.classList.remove("text-emerald-600");
-  }
 }
 
 function showCheckoutFieldError(message, fieldId) {
@@ -4702,7 +4680,10 @@ async function onSubmitOrder(e) {
     couponCode: coupon ? coupon.code : null, total, payment: state.payment, giftWraps,
     shippingMethod: state.shippingMethod, shippingQuote: state.shippingQuote,
     shippingComplement: state.checkoutDraft.shippingComplement
-  }) + (orderError ? "\n\nPedido ainda sem número: a loja registra ao combinar a entrega." : "");
+  }) + (orderError ? "\n\nPedido ainda sem número: a loja registra ao combinar a entrega." : "")
+    + (orderNumber ? `
+
+Pedido Nº ${String(orderNumber).padStart(6, "0")} (guarde para acompanhar no site).` : "");
   const waUrl = `https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
   trackEvent("whatsapp_open");
   if (waWindow) waWindow.location.href = waUrl;
@@ -4835,6 +4816,7 @@ function renderSuccess() {
   if (trackBtn) {
     trackBtn.addEventListener("click", () => {
       state.trackWhatsapp = state.lastOrderWhatsapp;
+      state.trackOrderNumber = state.lastOrderNumber;
       state.trackResults = null;
       state.trackError = null;
       state.screen = "track";
@@ -4847,15 +4829,12 @@ function renderSuccess() {
 /* =====================================================================
    RASTREAR PEDIDO
    ===================================================================== */
-// Busca todos os pedidos feitos com um WhatsApp, via função pública do
-// banco (track_orders_by_phone) — devolve só nome/instagram-like dados
-// do próprio pedido, nunca a lista de todos os pedidos da loja, então
-// não dá pra "passear" pelos pedidos de outras pessoas sem saber o
-// WhatsApp usado na compra delas. Mesmo padrão de segurança já usado
-// aqui pra "lookup_customer_by_phone".
+// Busca um pedido pela função "track_order", que exige o WhatsApp da compra
+// E o número do pedido (só o telefone não basta pra ver nada).
 async function searchTrackedOrder() {
-  if (!state.trackWhatsapp.trim()) {
-    state.trackError = "Preencha o WhatsApp usado na compra.";
+  const trackNumber = Number(String(state.trackOrderNumber).replace(/\D/g, ""));
+  if (!state.trackWhatsapp.trim() || !trackNumber) {
+    state.trackError = "Preencha o WhatsApp usado na compra e o número do pedido.";
     state.trackResults = null;
     render();
     return;
@@ -4866,8 +4845,9 @@ async function searchTrackedOrder() {
   render();
 
   const whatsappFormatted = formatWhatsappBR(state.trackWhatsapp.trim()) || state.trackWhatsapp.trim();
-  const { data, error } = await supabaseClient.rpc("track_orders_by_phone", {
+  const { data, error } = await supabaseClient.rpc("track_order", {
     p_whatsapp: whatsappFormatted,
+    p_order_number: trackNumber,
   });
 
   state.trackLoading = false;
@@ -4878,7 +4858,7 @@ async function searchTrackedOrder() {
   }
   const results = Array.isArray(data) ? data : data ? [data] : [];
   if (results.length === 0) {
-    state.trackError = "Nenhum pedido encontrado pra esse WhatsApp. Confira se digitou o número usado na compra.";
+    state.trackError = "Pedido não encontrado. Confira o WhatsApp e o número do pedido, ou fale com a loja.";
     render();
     return;
   }
@@ -4911,6 +4891,10 @@ function renderTrackForm() {
       <div>
         <label for="track-whatsapp" class="mb-1 block text-sm font-medium text-navy-700">WhatsApp usado na compra</label>
         <input id="track-whatsapp" inputmode="tel" placeholder="(11) 91234-5678" value="${escapeHtml(state.trackWhatsapp)}" class="w-full rounded-lg border border-navy-200 px-3 py-2 outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-200" />
+      </div>
+      <div>
+        <label for="track-number" class="mb-1 block text-sm font-medium text-navy-700">Número do pedido</label>
+        <input id="track-number" inputmode="numeric" placeholder="Ex.: 000123" value="${escapeHtml(String(state.trackOrderNumber))}" class="w-full rounded-lg border border-navy-200 px-3 py-2 outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-200" />
       </div>
       ${state.trackError ? `<p class="text-sm text-red-600">${escapeHtml(state.trackError)}</p>` : ""}
       <button type="submit" id="track-submit" ${state.trackLoading ? "disabled" : ""} class="rounded-lg bg-navy-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-navy-800 disabled:opacity-50">${state.trackLoading ? "Buscando..." : "Buscar pedidos"}</button>
@@ -4977,7 +4961,7 @@ function renderTrack() {
     <main class="mx-auto max-w-lg px-4 py-8" id="main-content">
       <button data-go-home class="mb-6 inline-flex items-center gap-1 text-sm font-medium text-navy-500 hover:text-navy-700">← Voltar ao catálogo</button>
       <h1 class="mb-1 text-xl font-semibold text-navy-900">Rastrear pedido</h1>
-      <p class="mb-6 text-sm text-navy-500">Digite o WhatsApp usado na compra pra ver o andamento dos seus pedidos.</p>
+      <p class="mb-6 text-sm text-navy-500">Digite o WhatsApp usado na compra e o número do pedido pra ver o andamento.</p>
       ${renderTrackForm()}
       ${renderTrackResults()}
     </main>
@@ -4990,6 +4974,7 @@ function renderTrack() {
   document.getElementById("track-form").addEventListener("submit", (e) => {
     e.preventDefault();
     state.trackWhatsapp = document.getElementById("track-whatsapp").value.trim();
+    state.trackOrderNumber = document.getElementById("track-number").value.trim();
     searchTrackedOrder();
   });
 }
