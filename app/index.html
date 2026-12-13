@@ -17,7 +17,69 @@ html,body{min-width:0;max-width:100%;overflow-x:clip}.identity{min-width:0}.iden
 .tabs a,.phase-tabs a,.today-line a,main a[href^="#"]{display:inline-flex;align-items:center;min-height:44px}
 summary{padding:12px 0;cursor:pointer}
 .tabs a{padding-block:0}
+
+/* ===== Visual v2 ===== */
+:root{--navy:#0f2c4a;--gold:#c19a58;--cream:#f6f2ea;--ink:#1f3345;--muted:#5f7280;--line:#e4e0d6;--green:#16694c;--red:#a13232;--shadow:0 1px 2px #102d4b14,0 8px 22px #102d4b0f}
+body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+main{padding:16px 16px 124px}
+h1{font:700 27px/1.15 Georgia,"Times New Roman",serif;letter-spacing:-.01em;margin:0 0 6px}
+h2{font-size:19px}
+.muted,.hint{font-size:13px}
+.kicker{font-size:11px;margin-bottom:6px}
+.top{flex-wrap:nowrap;background:#fffefbe8;backdrop-filter:blur(14px);padding:8px max(14px,env(safe-area-inset-right));box-shadow:0 1px 0 var(--line)}
+.identity img{flex:0 1 auto;width:auto;max-width:100%;height:42px;object-fit:contain}
+.identity span{font-size:15px;line-height:1.2}.identity small{font-size:11px;margin-top:2px}
+.header-actions{flex-wrap:nowrap;flex:0 0 auto}.identity{flex:1 1 auto}
+@media(max-width:420px){.identity img{height:36px}.header-actions{gap:4px}.header-actions button{padding:7px 8px}}
+.header-actions button{background:#f2eee5;border-color:transparent;border-radius:12px;font-size:13px;min-width:44px}
+button{border-radius:12px;box-shadow:0 1px 0 #102d4b0d;transition:transform .08s,background .15s,box-shadow .15s}
+button:active,.bottom a:active{transform:scale(.97)}
+.primary{background:linear-gradient(180deg,#18446c,#0f2c4a);border-color:#0f2c4a}
+.success{background:linear-gradient(180deg,#1b7a58,#16694c);border-color:#16694c}
+.danger{color:var(--red);background:#fff;border-color:#efcbc6}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:18px}
+.card.overdue{border-color:#e6b9b2;box-shadow:inset 4px 0 0 #c75e54,var(--shadow)}
+.card-head{margin-bottom:10px}
+.badge{font-size:11px;padding:5px 10px;letter-spacing:.01em}
+.order-money{font-size:24px;letter-spacing:-.01em}
+.actions{display:flex;flex-wrap:wrap;gap:10px}
+.actions>*{flex:1 1 140px}
+.actions>.primary,.actions>.success{flex-basis:100%}
+.actions a{border-radius:12px;font-size:14px}
+.today-summary{gap:12px;margin:16px 0 20px}
+.today-summary a,main .today-summary a{display:flex;text-align:left;align-items:flex-start;background:linear-gradient(160deg,#1a4670,#0f2c4a);border-radius:18px;box-shadow:var(--shadow);padding:16px 16px 14px}
+.today-summary strong{font-size:27px;letter-spacing:-.01em}.today-summary span{font-size:12px;opacity:.88;margin-top:4px}
+.tabs a,.phase-tabs a{box-shadow:var(--shadow);border-color:var(--line);font-size:13px}
+.phase-tabs{padding:12px 0;scrollbar-width:none}.phase-tabs::-webkit-scrollbar{display:none}
+.tabs a.active,.phase-tabs .active{background:var(--navy);border-color:var(--navy);box-shadow:0 4px 12px #0f2c4a33}
+progress{appearance:none;-webkit-appearance:none;height:10px;border:0;border-radius:99px;background:#ebe7dd;overflow:hidden}
+progress::-webkit-progress-bar{background:#ebe7dd;border-radius:99px}
+progress::-webkit-progress-value{background:linear-gradient(90deg,#26996e,#16694c);border-radius:99px}
+progress::-moz-progress-bar{background:#16694c;border-radius:99px}
+input,textarea,select{border:1px solid #cfc9bb;border-radius:12px;min-height:48px}
+input:focus,textarea:focus,select:focus{outline:3px solid #c19a5855;outline-offset:0;border-color:var(--gold)}
+form label{font-size:14px}
+.empty{background:#fff;border:1.5px dashed #cfc9bb;border-radius:16px;text-align:center;padding:28px 20px}
+.note{border-radius:14px}
+.toast{bottom:104px;border-radius:14px;box-shadow:0 12px 30px #0f2c4a40}
+.item{padding:14px 0}.item button{display:block;width:100%;margin-top:8px;text-align:center}.item img{width:60px;height:78px;border-radius:10px}
+.detail-section{padding:16px 0}
+.bottom{left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));padding:6px;gap:4px;border:1px solid var(--line);border-radius:24px;background:#fffffff0;box-shadow:0 12px 32px #0f2c4a29}
+.bottom a{flex-direction:column;gap:3px;min-height:58px;font-size:11px;font-weight:650;color:var(--muted);border-radius:18px;letter-spacing:0}
+.bottom a svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bottom a.active{background:var(--navy);color:#fff;box-shadow:0 6px 14px #0f2c4a40}
+@media(min-width:760px){main{padding-top:28px}h1{font-size:34px}.bottom{left:50%;right:auto;width:min(560px,calc(100% - 20px));transform:translateX(-50%)}}
+@media(max-width:700px){
+ dialog{width:100%;max-width:100%;margin:auto 0 0;max-height:92dvh;border:0;border-radius:24px 24px 0 0;padding:6px 18px max(24px,env(safe-area-inset-bottom));animation:sheet .22s ease-out}
+ dialog::before{content:"";display:block;width:44px;height:5px;border-radius:9px;background:#d6d1c4;margin:6px auto 4px}
+ .modal-head{position:sticky;top:-6px;z-index:2;background:#fffefb;padding:6px 0 8px}
+}
+@keyframes sheet{from{transform:translateY(48px);opacity:.4}to{transform:none;opacity:1}}
+@media(max-width:380px){.bottom{left:6px;right:6px;padding:5px 3px;gap:1px}.bottom a{font-size:10.5px;padding:5px 0}}
+.identity{min-height:44px}
+@media(max-width:340px){.bottom a{font-size:10px;letter-spacing:-.2px}}
+@media(prefers-reduced-motion:reduce){dialog{animation:none}button,.bottom a{transition:none}}
 </style><script src="../delivery-rules.js?v=1"></script></head><body>
-<header class="top"><a href="#hoje" class="identity"><img src="../loja-assets/9fe7abb22dd904ea.png" alt="Iluminart" width="66" height="51" style="width:66px;height:51px;object-fit:contain"><span>Equipe <small>Luz Mariana & Iluminart</small></span></a><div class="header-actions"><button id="install" hidden>Instalar</button><button id="refresh" hidden aria-label="Atualizar">↻</button><button id="push-open" hidden>Avisos</button><button id="logout" hidden>Sair</button></div></header>
+<header class="top"><a href="#hoje" class="identity" aria-label="Equipe Iluminart e Luz Mariana"><img src="logo-marcas.png" alt="Iluminart e Luz Mariana" width="900" height="208"></a><div class="header-actions"><button id="install" hidden>Instalar</button><button id="refresh" hidden aria-label="Atualizar">↻</button><button id="push-open" hidden>Avisos</button><button id="logout" hidden>Sair</button></div></header>
 <main id="view"><p class="empty">Carregando o aplicativo…</p></main><nav id="nav" class="bottom" aria-label="Navegação do aplicativo" hidden></nav><p id="toast" class="toast" role="status" hidden></p><dialog id="modal"></dialog>
-<script src="supabase.min.js?v=2.118.0"></script><script src="config.js?v=20261103-layout"></script><script src="../uuid.js?v=1"></script><script src="core.js?v=20261207-frete"></script><script src="features.js?v=20261213-toque"></script><script src="push.js?v=20261103-seis"></script><script src="../acompanhar/vendor/leaflet.js"></script><script src="../acompanhar/map.js?v=20261104"></script><script src="tracking.js?v=20261104-hoje"></script><script src="hoje.js?v=20261213-toque"></script><script src="whatsapp-entregas.js?v=1"></script><script src="order-finance.js?v=20261105"></script><script src="production-calculator.js?v=1"></script><script src="filamento.js?v=20261213-toque"></script><script src="pedido-editar.js?v=20261213-editar"></script><script src="app.js?v=20261213-toque"></script></body></html>
+<script src="supabase.min.js?v=2.118.0"></script><script src="config.js?v=20261103-layout"></script><script src="../uuid.js?v=1"></script><script src="core.js?v=20261207-frete"></script><script src="features.js?v=20261213-v2"></script><script src="push.js?v=20261103-seis"></script><script src="../acompanhar/vendor/leaflet.js"></script><script src="../acompanhar/map.js?v=20261104"></script><script src="tracking.js?v=20261104-hoje"></script><script src="hoje.js?v=20261213-v2"></script><script src="whatsapp-entregas.js?v=1"></script><script src="order-finance.js?v=20261105"></script><script src="production-calculator.js?v=1"></script><script src="filamento.js?v=20261213-v2"></script><script src="pedido-editar.js?v=20261213-editar"></script><script src="app.js?v=20261213-v2"></script></body></html>
