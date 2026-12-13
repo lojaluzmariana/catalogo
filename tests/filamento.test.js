@@ -2,7 +2,7 @@
 const assert = require('assert/strict');
 const calls = [];
 Object.assign(globalThis, {
-  window: globalThis, E: s => String(s), C: {key: i => i.product_id + '::' + (i.model || '')},
+  window: globalThis, document: {addEventListener() {}}, E: s => String(s), C: {key: i => i.product_id + '::' + (i.model || '')},
   MobileFeatures: {done: (o, i) => i.done || 0}, errorMessage: e => e.message,
   rpc: async (name, args) => {calls.push([name, args]); return [{id: 'm1', stock: 800}];},
 });

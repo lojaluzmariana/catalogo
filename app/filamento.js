@@ -12,7 +12,7 @@
   let products = [];
 
   // Mesma chave das fichas do painel: id do produto + modelo. Itens sem produto (avulsos) não têm ficha.
-  Fil.key = i => i.product_id ? i.product_id + '::' + String(i.model || '').trim() : null;
+  Fil.key = i => (i.product_id || 'nome:' + String(i.name || '').trim()) + '::' + String(i.model || '').trim();
 
   Fil.load = async () => {
     [Fil.rolls, Fil.profiles] = await Promise.all([rpc('mobile_filaments'), rpc('mobile_production_profiles')]);
@@ -49,6 +49,22 @@
     const result = await rpc('mobile_filament_stock', {p_items: p.filaments.map(f => ({id: f.materialId, grams: -f.gramsPerUnit * delta}))});
     for (const s of result) {const r = roll(s.id); if (r) r.stock = s.stock;}
   };
+
+  // Botão em cada peça da linha de produção: informa (ou edita) filamento, gramas e tempo na hora.
+  Fil.itemButton = (o, i) => !Fil.ready ? '' :
+    `<button data-fil-ficha="${E(i.id)}" data-id="${E(o.id)}">${filled(Fil.profiles[Fil.key(i)]) ? 'Editar ficha (filamento e tempo)' : 'Informar filamento e tempo'}</button>`;
+  // Aviso no topo da produção: quantas peças dos pedidos abertos ainda não têm ficha.
+  Fil.pending = list => {
+    if (!Fil.ready) return '';
+    const n = list.reduce((s, o) => s + o.items.filter(i => Number(i.quantity) > MobileFeatures.done(o, i) && !filled(Fil.profiles[Fil.key(i)])).length, 0);
+    return n ? `<p class="hint"><strong>${n} peça(s) sem ficha.</strong> Toque em "Informar filamento e tempo" na peça para calcular o prazo e dar baixa no rolo.</p>` : '';
+  };
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-fil-ficha]'); if (!b) return;
+    const o = orders.find(x => x.id === b.dataset.id), i = o?.items.find(x => x.id === b.dataset.filFicha);
+    if (!i || !Fil.ready) return;
+    editProfile(Fil.key(i), i.name + (i.model ? ' · ' + i.model : ''), Math.max(0, Number(i.quantity) - MobileFeatures.done(o, i)));
+  });
 
   const openNeeds = () => {
     const by = {};
@@ -108,19 +124,26 @@
     };
   }
 
-  function editProfile(key, label) {
+  function editProfile(key, label, qty = 0) {
     const p = Fil.profiles[key] || {minutes: 0, filaments: []};
     const opts = sel => '<option value="">Sem filamento</option>' + Fil.rolls.map(r => `<option value="${E(r.id)}" ${r.id === sel ? 'selected' : ''}>${E(r.name)}</option>`).join('');
     const slots = [0, 1, 2, 3].map(n => {const f = p.filaments[n] || {}; return `<div class="row"><select name="m${n}" aria-label="Filamento ${n + 1}">${opts(f.materialId)}</select>
       <input name="g${n}" inputmode="decimal" placeholder="g por unidade" aria-label="Gramas por unidade do filamento ${n + 1}" value="${f.gramsPerUnit || ''}"></div>`;}).join('');
     modal('Ficha · ' + label, `<form id="fil-profile"><label>Minutos de impressão por unidade<input name="min" inputmode="decimal" value="${p.minutes || ''}" placeholder="Ex.: 2" required></label>
-      <p class="hint">Filamentos usados em cada unidade (até 4 cores) e as gramas de cada um.</p>${slots}<p id="fil-error" class="error" role="alert"></p><button class="primary" type="submit">Salvar ficha</button></form>`);
+      <p class="hint">Filamentos usados em cada unidade (até 4 cores) e as gramas de cada um.</p>${slots}<p id="fil-prev" class="hint" aria-live="polite"></p><p id="fil-error" class="error" role="alert"></p><button class="primary" type="submit">Salvar ficha</button></form>`);
+    // Com a quantidade do pedido à mão, mostra o total enquanto o Bob preenche.
+    const preview = () => {
+      const f = new FormData($('fil-profile')), min = num(f.get('min'));
+      const by = [0, 1, 2, 3].map(n => [f.get('m' + n), num(f.get('g' + n))]).filter(([id, g]) => id && g > 0);
+      $('fil-prev').textContent = qty > 0 && min >= 0 && f.get('min') !== '' ? `Para ${qty} un.: ${dur(min * qty)}${by.map(([id, g]) => ' · ' + grams(g * qty) + ' ' + (roll(id)?.name || '')).join('')}` : '';
+    };
+    if (qty > 0) {$('fil-profile').oninput = preview; preview();}
     $('fil-profile').onsubmit = e => {
       e.preventDefault();
       const f = new FormData(e.target), minutes = num(f.get('min')), filaments = [];
       for (let n = 0; n < 4; n++) {const id = f.get('m' + n), g = num(f.get('g' + n)); if (id) filaments.push({materialId: id, gramsPerUnit: g});}
       if (!(minutes >= 0) || filaments.some(x => !(x.gramsPerUnit > 0))) {$('fil-error').textContent = 'Informe os minutos e as gramas de cada filamento escolhido.'; return;}
-      act(e.submitter, async () => {await rpc('mobile_save_production_profile', {p_key: key, p_minutes: minutes, p_filaments: filaments}); await Fil.load(); $('modal').close(); draw(); toast('Ficha salva.');}, 'fil-error');
+      act(e.submitter, async () => {await rpc('mobile_save_production_profile', {p_key: key, p_minutes: minutes, p_filaments: filaments}); await Fil.load(); $('modal').close(); route === 'filamento' ? draw() : render(); toast('Ficha salva.');}, 'fil-error');
     };
   }
 
