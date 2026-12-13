@@ -76,7 +76,9 @@ form label{font-size:14px}
 }
 @keyframes sheet{from{transform:translateY(48px);opacity:.4}to{transform:none;opacity:1}}
 @media(max-width:380px){.bottom{left:6px;right:6px;padding:5px 3px;gap:1px}.bottom a{font-size:10.5px;padding:5px 0}}
-.identity{min-height:44px}
+.identity{min-height:44px;flex:1 1 0;min-width:0;overflow:hidden}
+.identity img{min-width:0;max-width:100%;width:auto;height:auto;max-height:42px}
+.header-actions{flex:0 0 auto}
 .card.today-notice{background:#fff9eb;border-color:#d8ae5f;margin-bottom:16px}
 @media(max-width:340px){.bottom a{font-size:10px;letter-spacing:-.2px}}
 @media(prefers-reduced-motion:reduce){dialog{animation:none}button,.bottom a{transition:none}}
@@ -89,7 +91,9 @@ html[data-theme=dark] #theme svg{transform:rotate(-25deg)}
 html[data-theme=dark]{color-scheme:dark;--navy:#dbe7f3;--cream:#0d1520;--ink:#e6edf4;--muted:#9fb1c1;--line:#26384b;--green:#3fb487;--red:#ff9c92;--gold:#d9b671;--shadow:0 1px 2px #0006,0 8px 22px #0004;--surface:#152233;--surface-2:#1b2c40;--brand:#2b6197}
 html[data-theme=dark] body{background:var(--cream);color:var(--ink)}
 html[data-theme=dark] .top{background:#0f1b29ec;box-shadow:0 1px 0 var(--line)}
-html[data-theme=dark] .identity img{background:#f6f2ea;border-radius:10px;padding:3px 8px;box-sizing:content-box}
+.logo-dark{display:none!important}
+html[data-theme=dark] .logo-light{display:none!important}
+html[data-theme=dark] .logo-dark{display:block!important}
 html[data-theme=dark] .header-actions button{background:var(--surface-2);color:var(--navy)}
 html[data-theme=dark] button,html[data-theme=dark] .actions a,html[data-theme=dark] .tabs a,html[data-theme=dark] .phase-tabs a,html[data-theme=dark] .summary button{background:var(--surface-2);border-color:var(--line);color:var(--navy);box-shadow:none}
 html[data-theme=dark] .primary{background:linear-gradient(180deg,#356ea8,#2b6197);border-color:#2b6197;color:#fff}
@@ -127,7 +131,7 @@ html[data-theme=dark] .quote-module{background:var(--cream)}
 html[data-theme=dark] dialog::backdrop{background:#000a}
 html[data-theme=dark] .error,html[data-theme=dark] .notice-danger{color:#ff9c92}
 html[data-theme=dark] .amount{color:#5fd0a2!important}
-</style><script src="../delivery-rules.js?v=1"></script><script src="tema.js?v=20261214-prazo"></script></head><body>
-<header class="top"><a href="#hoje" class="identity" aria-label="Equipe Iluminart e Luz Mariana"><img src="logo-marcas.png" alt="Iluminart e Luz Mariana" width="900" height="208"></a><div class="header-actions"><button id="install" hidden>Instalar</button><button id="refresh" hidden aria-label="Atualizar">↻</button><button id="theme" aria-label="Usar tema escuro" title="Usar tema escuro" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button><button id="push-open" hidden aria-label="Avisos de entrega" title="Avisos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21a2 2 0 0 0 4 0"/></svg></button><button id="logout" hidden aria-label="Sair" title="Sair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M15 8l4 4-4 4M19 12H9"/></svg></button></div></header>
+</style><script src="../delivery-rules.js?v=1"></script><script src="tema.js?v=20261214-logo"></script></head><body>
+<header class="top"><a href="#hoje" class="identity" aria-label="Equipe Iluminart e Luz Mariana"><img class="logo-light" src="logo-marcas.png" alt="Iluminart e Luz Mariana" width="900" height="208"><img class="logo-dark" src="logo-marcas-claro.png" alt="" aria-hidden="true" width="900" height="208"></a><div class="header-actions"><button id="install" hidden>Instalar</button><button id="refresh" hidden aria-label="Atualizar">↻</button><button id="theme" aria-label="Usar tema escuro" title="Usar tema escuro" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button><button id="push-open" hidden aria-label="Avisos de entrega" title="Avisos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21a2 2 0 0 0 4 0"/></svg></button><button id="logout" hidden aria-label="Sair" title="Sair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M15 8l4 4-4 4M19 12H9"/></svg></button></div></header>
 <main id="view"><p class="empty">Carregando o aplicativo…</p></main><nav id="nav" class="bottom" aria-label="Navegação do aplicativo" hidden></nav><p id="toast" class="toast" role="status" hidden></p><dialog id="modal"></dialog>
-<script src="supabase.min.js?v=2.118.0"></script><script src="config.js?v=20261103-layout"></script><script src="../uuid.js?v=1"></script><script src="core.js?v=20261207-frete"></script><script src="features.js?v=20261214-prazo"></script><script src="push.js?v=20261103-seis"></script><script src="../acompanhar/vendor/leaflet.js"></script><script src="../acompanhar/map.js?v=20261104"></script><script src="tracking.js?v=20261104-hoje"></script><script src="hoje.js?v=20261214-prazo"></script><script src="whatsapp-entregas.js?v=1"></script><script src="order-finance.js?v=20261105"></script><script src="production-calculator.js?v=1"></script><script src="filamento.js?v=20261214-prazo"></script><script src="pedido-editar.js?v=20261213-editar"></script><script src="app.js?v=20261214-prazo"></script></body></html>
+<script src="supabase.min.js?v=2.118.0"></script><script src="config.js?v=20261103-layout"></script><script src="../uuid.js?v=1"></script><script src="core.js?v=20261207-frete"></script><script src="features.js?v=20261214-logo"></script><script src="push.js?v=20261103-seis"></script><script src="../acompanhar/vendor/leaflet.js"></script><script src="../acompanhar/map.js?v=20261104"></script><script src="tracking.js?v=20261104-hoje"></script><script src="hoje.js?v=20261214-logo"></script><script src="whatsapp-entregas.js?v=1"></script><script src="order-finance.js?v=20261105"></script><script src="production-calculator.js?v=1"></script><script src="filamento.js?v=20261214-logo"></script><script src="pedido-editar.js?v=20261213-editar"></script><script src="app.js?v=20261214-logo"></script></body></html>
