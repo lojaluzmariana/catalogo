@@ -20,7 +20,7 @@ assert.equal(r.min, 100); assert.equal(r.by.m1, 500); assert.equal(r.missing, 0)
 const order = {items: [{product_id: 'p1', model: '', quantity: 50, done: 20}, {name: 'avulso', quantity: 1}]};
 const o = F.order(order);
 assert.equal(o.min, 60); assert.equal(o.by.m1, 300); assert.equal(o.missing, 1);
-assert.match(F.line(order), /1 h .*300 g.*PLA Preto.*1 item\(ns\) sem ficha/);
+assert.match(F.line(order), /1 h .*300 g.*PLA Preto.* peça sem ficha/);
 
 // baixa no rolo: +20 prontas desconta 200 g; corrigir para menos devolve; item de estoque não mexe
 (async () => {

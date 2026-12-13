@@ -39,7 +39,7 @@
     if (!Fil.ready) return '';
     const r = Fil.order(o);
     if (!r.min && !Object.keys(r.by).length && !r.missing) return '';
-    return `<p class="hint">Estimativa para o que falta: ${r.min || Object.keys(r.by).length ? Fil.text(r) : 'sem ficha'}${r.missing ? ' · ' + r.missing + ' item(ns) sem ficha' : ''}</p>`;
+    return `<p class="hint">Estimativa para o que falta: ${r.min || Object.keys(r.by).length ? Fil.text(r) : 'sem ficha'}${r.missing ? ' · ' + r.missing + (r.missing > 1 ? ' peças sem ficha' : ' peça sem ficha') : ''}</p>`;
   };
 
   // Chamada depois de salvar a quantidade pronta: delta > 0 desconta do rolo, delta < 0 devolve.
@@ -57,7 +57,7 @@
   Fil.pending = list => {
     if (!Fil.ready) return '';
     const n = list.reduce((s, o) => s + o.items.filter(i => Number(i.quantity) > MobileFeatures.done(o, i) && !filled(Fil.profiles[Fil.key(i)])).length, 0);
-    return n ? `<p class="hint"><strong>${n} peça(s) sem ficha.</strong> Toque em "Informar filamento e tempo" na peça para calcular o prazo e dar baixa no rolo.</p>` : '';
+    return n ? `<p class="hint"><strong>${n} ${n > 1 ? 'peças sem ficha' : 'peça sem ficha'}.</strong> Toque em "Informar filamento e tempo" na peça para calcular o prazo e dar baixa no rolo.</p>` : '';
   };
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-fil-ficha]'); if (!b) return;
