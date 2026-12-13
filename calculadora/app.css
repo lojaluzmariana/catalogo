@@ -82,3 +82,6 @@ html[data-theme=dark] .quote-finance{background:#2a2518;border-color:#5a4c25;col
 html[data-theme=dark] .status.complete,html[data-theme=dark] .approval-link{background:#173a2d;color:#8fe0bd}
 html[data-theme=dark] a{color:#dbe7f3}
 }
+
+/* Calcular peça dentro do app: o orçamento fica na outra aba do app */
+.piece-only-mode #addCurrentQuote{display:none}

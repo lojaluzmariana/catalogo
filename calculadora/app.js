@@ -714,12 +714,16 @@ $('approvalCancel').addEventListener('click',()=>{if(!approvalBusy)$('approvalDi
 $('approvalProduction').addEventListener('click',()=>{if(approvalProductionData){const result=LMProductionWhatsApp.open(approvalProductionData);if(!result.opened)LMProductionWhatsApp.show(approvalProductionData);}});
 
 // Modo de orçamento reutilizado pelo app da equipe, sem duplicar regras financeiras.
-if(new URLSearchParams(location.search).get('modo')==='orcamento'){
+const embeddedMode=new URLSearchParams(location.search).get('modo');
+if(embeddedMode==='orcamento'||embeddedMode==='peca'){
  document.body.classList.add('quote-only-mode');
- switchTab('orcamento');
+ if(embeddedMode==='peca')document.body.classList.add('piece-only-mode');
+ switchTab(embeddedMode==='peca'?'calculo':'orcamento');
  hideInstallOffer();
- window.LMQuoteHasDraft=()=>quoteDirty&&hasQuoteProgress();
- window.LMQuoteBusy=()=>quoteSaving||approvalBusy;
+ if(embeddedMode==='orcamento'){
+  window.LMQuoteHasDraft=()=>quoteDirty&&hasQuoteProgress();
+  window.LMQuoteBusy=()=>quoteSaving||approvalBusy;
+ }
 }
 
 document.addEventListener('delivery:change',e=>{if(e.detail.prefix==='quoteDelivery'){quoteDirty=true;updateQuoteSummary();}});

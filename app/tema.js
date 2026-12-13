@@ -9,10 +9,10 @@
     const b = document.getElementById('theme');
     if (b) {b.setAttribute('aria-label', t === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'); b.title = b.getAttribute('aria-label'); b.setAttribute('aria-pressed', String(t === 'dark'));}
     // A tela de Orçamentos é outra página dentro do app (mesmo endereço): repassa o tema.
-    try {document.getElementById('quote-module')?.contentDocument.documentElement.setAttribute('data-theme', t);} catch {}
+    document.querySelectorAll('.quote-module').forEach(f => {try {f.contentDocument.documentElement.setAttribute('data-theme', t);} catch {}});
   }
   window.Theme = {apply, get};
   apply(get(), false);
   document.addEventListener('click', e => {if (e.target.closest('#theme')) apply(get() === 'dark' ? 'light' : 'dark', true);});
-  document.addEventListener('load', e => {if (e.target.id === 'quote-module') apply(get(), false);}, true);
+  document.addEventListener('load', e => {if (e.target.classList?.contains('quote-module')) apply(get(), false);}, true);
 })();
