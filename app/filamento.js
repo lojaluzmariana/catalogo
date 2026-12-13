@@ -34,12 +34,32 @@
   Fil.order = o => Fil.sum(o.items.map(i => ({key: Fil.key(i), qty: Number(i.quantity) - MobileFeatures.done(o, i)})));
   Fil.text = r => [dur(r.min), ...Object.entries(r.by).map(([id, g]) => grams(g) + ' ' + E(roll(id)?.name || 'filamento removido'))].join(' · ');
 
+  // Previsão: fila em ordem de prazo, somando o tempo que falta de cada pedido, dividida pelas horas de impressão por dia (cadastradas pelo Bob).
+  Fil.hours = () => Number(Fil.profiles.__horas?.minutes) || 12;
+  const openOrders = () => orders.filter(o => !['concluido', 'cancelado'].includes(o.status));
+  const dayKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const readyOn = min => {const d = new Date(); d.setDate(d.getDate() + Math.max(0, Math.ceil(min / (Fil.hours() * 60)) - 1)); return d;};
+  const dayText = d => d.toLocaleDateString('pt-BR', {weekday: 'short', day: '2-digit', month: '2-digit'});
+  Fil.queueMin = () => openOrders().reduce((s, o) => s + Fil.order(o).min, 0);
+  Fil.forecast = o => {
+    let acc = 0;
+    const q = openOrders().sort((a, b) => String(a.deadline || '9999').localeCompare(String(b.deadline || '9999')) || String(a.created_at).localeCompare(String(b.created_at)));
+    for (const x of q) {acc += Fil.order(x).min; if (x.id === o.id) break;}
+    return acc ? {date: readyOn(acc), late: !!o.deadline && dayKey(readyOn(acc)) > String(o.deadline).slice(0, 10)} : null;
+  };
+  Fil.readyText = jobMin => {
+    const q = Fil.queueMin(), unknown = openOrders().reduce((s, o) => s + Fil.order(o).missing, 0);
+    return `<p><strong>Pronto em:</strong> ${dayText(readyOn(q + jobMin))}<small class="hint"> · fila atual ${dur(q)} + este pedido ${dur(jobMin)} · ${Fil.hours()} h de impressão por dia${unknown ? ' · há peças na fila sem ficha, o prazo pode ser maior' : ''}</small></p>`;
+  };
+
   // Linha mostrada nos pedidos: o que ainda falta produzir.
   Fil.line = o => {
     if (!Fil.ready) return '';
     const r = Fil.order(o);
     if (!r.min && !Object.keys(r.by).length && !r.missing) return '';
-    return `<p class="hint">Estimativa para o que falta: ${r.min || Object.keys(r.by).length ? Fil.text(r) : 'sem ficha'}${r.missing ? ' · ' + r.missing + (r.missing > 1 ? ' peças sem ficha' : ' peça sem ficha') : ''}</p>`;
+    const f = r.min ? Fil.forecast(o) : null;
+    return `<p class="hint">Estimativa para o que falta: ${r.min || Object.keys(r.by).length ? Fil.text(r) : 'sem ficha'}${r.missing ? ' · ' + r.missing + (r.missing > 1 ? ' peças sem ficha' : ' peça sem ficha') : ''}</p>`
+      + (f ? `<p class="${f.late ? 'error' : 'hint'}">${f.late ? 'Pode atrasar: previsão ' : 'Previsão de ficar pronto: '}${dayText(f.date)}${f.late ? ', prazo ' + String(o.deadline).slice(8, 10) + '/' + String(o.deadline).slice(5, 7) : ''}</p>` : '');
   };
 
   // Chamada depois de salvar a quantidade pronta: delta > 0 desconta do rolo, delta < 0 devolve.
@@ -71,6 +91,20 @@
     for (const o of orders) if (!['concluido', 'cancelado'].includes(o.status)) for (const [id, g] of Object.entries(Fil.order(o).by)) by[id] = (by[id] || 0) + g;
     return by;
   };
+  // Rolos que precisam de compra: faltam gramas para os pedidos abertos, ou o saldo está abaixo de 20% do rolo.
+  Fil.shopping = () => {
+    const needs = openNeeds();
+    return Fil.rolls.map(r => {const need = needs[r.id] || 0, short = Math.max(0, need - r.stock); return short || r.stock < r.pack * 0.2 ? {r, need, short, packs: short ? Math.ceil(short / r.pack) : 1} : null;}).filter(Boolean);
+  };
+  Fil.alerts = () => {
+    const l = Fil.ready ? Fil.shopping() : [];
+    return l.length ? `<section class="card today-notice"><h2>Filamento acabando</h2>${l.map(({r, need, short, packs}) => `<article class="today-line"><div><strong>${E(r.name)}</strong><small>Saldo ${grams(r.stock)}${need ? ' · pedidos abertos pedem ' + grams(need) : ''}${short ? ' · faltam ' + grams(short) : ' · saldo baixo'} · comprar ${packs} rolo${packs > 1 ? 's' : ''}</small></div></article>`).join('')}<div class="actions"><button class="primary" data-fil-buy>Enviar lista de compras (WhatsApp)</button><button data-go="filamento">Abrir filamento</button></div></section>` : '';
+  };
+  document.addEventListener('click', e => {
+    if (!e.target.closest('[data-fil-buy]')) return;
+    const text = 'Lista de compras (filamento)\n' + Fil.shopping().map(({r, short, packs}) => `- ${r.name}: ${packs} rolo${packs > 1 ? 's' : ''} de ${grams(r.pack)}${short ? ' (faltam ' + grams(short) + ' para os pedidos)' : ' (saldo ' + grams(r.stock) + ')'}`).join('\n');
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+  });
   const profileRows = () => products.flatMap(p => (p.product_variants?.length ? p.product_variants.map(v => [p.name + ' · ' + v.name, p.id + '::' + String(v.name).trim()]) : [[p.name, p.id + '::']]));
 
   function draw() {
@@ -87,6 +121,7 @@
     $('view').innerHTML = (sales ? heading('Loja', 'Prazo de produção', 'Quanto tempo leva e quanto filamento gasta, para combinar o prazo com o cliente.') : heading('Produção', 'Filamento', 'Fichas das peças, saldo dos rolos e estimativas.')) + `<div id="fil-root">
       <section class="card"><h2>Quanto tempo e filamento?</h2>${simOptions ? `<label>Peça<select id="fil-sim-key">${simOptions}</select></label>
         <label>Quantidade<input id="fil-sim-qty" type="number" min="1" step="1" value="50"></label><div id="fil-sim-out" aria-live="polite"></div>` : `<p class="muted">${sales ? 'Ainda não há peça com ficha. Peça ao Bob para cadastrar.' : 'Cadastre a ficha de uma peça abaixo para simular.'}</p>`}</section>${sales ? '' : `
+      ${sales ? '' : `<section class="card"><h2>Horas de impressão por dia</h2><p class="hint">Somando Aurora e Luz. Usado para prever quando cada pedido fica pronto.</p><form id="fil-hours"><label>Horas por dia<input name="h" inputmode="decimal" value="${Fil.hours()}" required></label><p id="fil-hours-error" class="error" role="alert"></p><button class="primary" type="submit">Salvar</button></form></section>`}
       <h2>Rolos</h2><div class="cards">${rollCards}</div>
       <details class="card"><summary>Cadastrar filamento</summary><form id="fil-new"><label>Tipo e cor<input name="name" maxlength="80" placeholder="Ex.: PLA Preto" required></label>
         <label>Preço do rolo (R$)<input name="price" inputmode="decimal" required></label><label>Peso do rolo (g)<input name="pack" inputmode="decimal" value="1000" required></label>
@@ -101,6 +136,7 @@
         ? `<p><strong>Tempo de impressão:</strong> ${dur(r.min)}</p>` + Object.entries(r.by).map(([id, g]) => {const s = roll(id)?.stock || 0;
             return `<p class="${!sales && g > s ? 'error' : ''}"><strong>${E(roll(id)?.name || 'Filamento')}:</strong> ${grams(g)} ${sales ? '' : ` (saldo ${grams(s)})${g > s ? ' · não chega' : ''}`}</p>`;}).join('')
         : '<p class="muted">Informe uma quantidade inteira.</p>';
+      if (r.min) $('fil-sim-out').innerHTML += Fil.readyText(r.min);
     };
     sim();
     $('fil-root').oninput = e => {if (e.target.id === 'fil-sim-key' || e.target.id === 'fil-sim-qty') sim();};
@@ -115,6 +151,12 @@
         act(b, async () => {await rpc('mobile_filament_stock', {p_items: [{id: set, grams: g}], p_set: true}); await Fil.load(); draw(); toast('Saldo atualizado.');});
       }
       if (edit !== undefined) editProfile(rows[edit][1], rows[edit][0]);
+    };
+    if (!sales) $('fil-hours').onsubmit = e => {
+      e.preventDefault();
+      const h = num(new FormData(e.target).get('h'));
+      if (!(h > 0 && h <= 48)) {$('fil-hours-error').textContent = 'Informe de 1 a 48 horas.'; return;}
+      act(e.submitter, async () => {await rpc('mobile_save_production_profile', {p_key: '__horas', p_minutes: h, p_filaments: []}); await Fil.load(); draw(); toast('Horas por dia salvas.');}, 'fil-hours-error');
     };
     if (!sales) $('fil-new').onsubmit = e => {
       e.preventDefault();
