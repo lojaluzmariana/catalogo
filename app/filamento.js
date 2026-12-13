@@ -58,7 +58,7 @@
   const profileRows = () => products.flatMap(p => (p.product_variants?.length ? p.product_variants.map(v => [p.name + ' · ' + v.name, p.id + '::' + String(v.name).trim()]) : [[p.name, p.id + '::']]));
 
   function draw() {
-    const needs = openNeeds(), rows = profileRows();
+    const sales = role.area === 'vendas', needs = openNeeds(), rows = profileRows();
     const rollCards = Fil.rolls.map(r => {
       const need = needs[r.id] || 0, short = need > r.stock;
       return `<article class="card"><div class="card-head"><h3>${E(r.name)}</h3><span class="badge ${short ? 'warn' : 'good'}">${short ? 'Comprar' : 'OK'}</span></div>
@@ -68,22 +68,22 @@
         <div class="actions"><button data-fil-add="${E(r.id)}">Entrou rolo novo (+${grams(r.pack)})</button><button data-fil-set="${E(r.id)}">Ajustar saldo</button></div></article>`;
     }).join('') || '<p class="empty">Nenhum filamento cadastrado.</p>';
     const simOptions = rows.filter(([, k]) => filled(Fil.profiles[k])).map(([l, k]) => `<option value="${E(k)}">${E(l)}</option>`).join('');
-    $('view').innerHTML = heading('Produção', 'Filamento', 'Fichas das peças, saldo dos rolos e estimativas.') + `<div id="fil-root">
+    $('view').innerHTML = (sales ? heading('Loja', 'Prazo de produção', 'Quanto tempo leva e quanto filamento gasta, para combinar o prazo com o cliente.') : heading('Produção', 'Filamento', 'Fichas das peças, saldo dos rolos e estimativas.')) + `<div id="fil-root">
       <section class="card"><h2>Quanto tempo e filamento?</h2>${simOptions ? `<label>Peça<select id="fil-sim-key">${simOptions}</select></label>
-        <label>Quantidade<input id="fil-sim-qty" type="number" min="1" step="1" value="50"></label><div id="fil-sim-out" aria-live="polite"></div>` : '<p class="muted">Cadastre a ficha de uma peça abaixo para simular.</p>'}</section>
+        <label>Quantidade<input id="fil-sim-qty" type="number" min="1" step="1" value="50"></label><div id="fil-sim-out" aria-live="polite"></div>` : `<p class="muted">${sales ? 'Ainda não há peça com ficha. Peça ao Bob para cadastrar.' : 'Cadastre a ficha de uma peça abaixo para simular.'}</p>`}</section>${sales ? '' : `
       <h2>Rolos</h2><div class="cards">${rollCards}</div>
       <details class="card"><summary>Cadastrar filamento</summary><form id="fil-new"><label>Tipo e cor<input name="name" maxlength="80" placeholder="Ex.: PLA Preto" required></label>
         <label>Preço do rolo (R$)<input name="price" inputmode="decimal" required></label><label>Peso do rolo (g)<input name="pack" inputmode="decimal" value="1000" required></label>
         <label>Saldo inicial (g)<input name="stock" inputmode="decimal" value="1000" required></label><p id="fil-new-error" class="error" role="alert"></p><button class="primary" type="submit">Cadastrar</button></form></details>
       <details class="card"><summary>Fichas das peças (${rows.length})</summary>${rows.map(([label, key], n) => {const p = Fil.profiles[key];
-        return `<div class="row"><span>${E(label)}<small class="hint"> ${filled(p) ? E(dur(p.minutes) + ' · ' + p.filaments.map(f => grams(f.gramsPerUnit) + ' ' + (roll(f.materialId)?.name || '?')).join(' + ')) + ' por un.' : 'sem ficha'}</small></span><button data-fil-edit="${n}">Editar</button></div>`;}).join('')}</details></div>` + info();
+        return `<div class="row"><span>${E(label)}<small class="hint"> ${filled(p) ? E(dur(p.minutes) + ' · ' + p.filaments.map(f => grams(f.gramsPerUnit) + ' ' + (roll(f.materialId)?.name || '?')).join(' + ')) + ' por un.' : 'sem ficha'}</small></span><button data-fil-edit="${n}">Editar</button></div>`;}).join('')}</details>`}</div>` + info();
 
     const sim = () => {
       if (!$('fil-sim-key')) return;
       const r = Fil.sum([{key: $('fil-sim-key').value, qty: num($('fil-sim-qty').value)}]);
       $('fil-sim-out').innerHTML = r.min || Object.keys(r.by).length
         ? `<p><strong>Tempo de impressão:</strong> ${dur(r.min)}</p>` + Object.entries(r.by).map(([id, g]) => {const s = roll(id)?.stock || 0;
-            return `<p class="${g > s ? 'error' : ''}"><strong>${E(roll(id)?.name || 'Filamento')}:</strong> ${grams(g)} (saldo ${grams(s)})${g > s ? ' · não chega' : ''}</p>`;}).join('')
+            return `<p class="${!sales && g > s ? 'error' : ''}"><strong>${E(roll(id)?.name || 'Filamento')}:</strong> ${grams(g)} ${sales ? '' : ` (saldo ${grams(s)})${g > s ? ' · não chega' : ''}`}</p>`;}).join('')
         : '<p class="muted">Informe uma quantidade inteira.</p>';
     };
     sim();
@@ -100,7 +100,7 @@
       }
       if (edit !== undefined) editProfile(rows[edit][1], rows[edit][0]);
     };
-    $('fil-new').onsubmit = e => {
+    if (!sales) $('fil-new').onsubmit = e => {
       e.preventDefault();
       const f = new FormData(e.target), price = num(f.get('price')), pack = num(f.get('pack')), stock = num(f.get('stock'));
       if (!(price >= 0 && pack > 0 && stock >= 0)) {$('fil-new-error').textContent = 'Confira preço, peso e saldo.'; return;}
