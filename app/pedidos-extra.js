@@ -74,4 +74,46 @@
       act(b, async () => {await rpc('mobile_reopen_cancelled', {p_order: b.dataset.reopenOrder}); await load(true); toast('Pedido reaberto.');});
     }
   });
+
+  // Ordem da fila de produção: por prazo (mais curto primeiro) ou cronológica (mais antigo primeiro). A escolha fica no aparelho.
+  X.sort = localStorage.getItem('lm-prod-sort') === 'data' ? 'data' : 'prazo';
+  const byDate = (a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''));
+  const byDeadline = (a, b) => String(a.deadline || '9999').localeCompare(String(b.deadline || '9999'));
+  X.sortProduction = list => list.sort(X.sort === 'data' ? byDate : (a, b) => byDeadline(a, b) || byDate(a, b));
+  X.sortTabs = () => `<div class="phase-tabs" aria-label="Ordem da fila"><a href="#producao" data-prod-sort="prazo" class="${X.sort === 'prazo' ? 'active' : ''}">Por prazo</a><a href="#producao" data-prod-sort="data" class="${X.sort === 'data' ? 'active' : ''}">Mais antigos primeiro</a></div>`;
+
+  // Lançar pedido (venda manual). Precisa de Instalar_Lancar_Pedido.sql no Supabase.
+  const row = n => `<div class="card np-row"><label>Peça<input name="n${n}" list="np-names" placeholder="Ex.: Chaveiro" ${n === 0 ? 'required' : ''}></label><label>Quantidade<input name="q${n}" type="number" min="1" step="1" inputmode="numeric" value="1"></label><label>Preço unitário (R$)<input name="p${n}" inputmode="decimal" placeholder="0,00"></label></div>`;
+  const names = () => [...new Set(orders.flatMap(o => o.items.map(i => i.name)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const dec = v => Number(String(v || '').replace(/\./g, '').replace(',', '.'));
+  function newOrder() {
+    let rows = 1;
+    modal('Lançar pedido', `<form id="np-form"><datalist id="np-names">${names().map(n => `<option value="${E(n)}">`).join('')}</datalist>
+      <label>Nome do cliente<input name="name" required></label>
+      <label>WhatsApp<input name="phone" inputmode="tel" placeholder="(84) 99999-9999"></label>
+      <label>Forma de pagamento<select name="pay"><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option><option value="debito">Débito</option><option value="credito">Crédito</option><option value="brinde">Brinde</option></select></label>
+      <label>Prazo de entrega<input name="deadline" type="date"></label>
+      <div id="np-rows">${row(0)}</div><button type="button" id="np-add">+ Outra peça</button>
+      <label>Observações<textarea name="notes" rows="2"></textarea></label>
+      <p id="np-total" class="muted">Total: ${money(0)}</p>
+      <p id="np-error" class="error" role="alert"></p><div class="actions"><button class="primary">Lançar pedido</button><button type="button" data-close>Voltar</button></div></form>`);
+    const f = $('np-form'), items = () => Array.from({length: rows}, (_, n) => ({name: String(f.elements['n' + n].value).trim(), quantity: Number(f.elements['q' + n].value), price: dec(f.elements['p' + n].value)})).filter(i => i.name);
+    const total = () => {$('np-total').textContent = 'Total: ' + money(items().reduce((t, i) => t + (i.quantity || 0) * (i.price || 0), 0));};
+    f.addEventListener('input', total);
+    $('np-add').onclick = () => {$('np-rows').insertAdjacentHTML('beforeend', row(rows++));};
+    f.onsubmit = e => {
+      e.preventDefault();
+      const it = items();
+      act(e.submitter, async () => {
+        if (it.some(i => !Number.isFinite(i.price) || i.price < 0)) throw new Error('Confira o preço de cada peça.');
+        const r = await rpc('mobile_create_order', {p_name: f.elements.name.value, p_phone: f.elements.phone.value, p_payment: f.elements.pay.value, p_deadline: f.elements.deadline.value || null, p_notes: f.elements.notes.value, p_items: it});
+        $('modal').close(); await load(true); toast('Pedido ' + r.number + ' lançado: ' + money(r.total) + '.');
+      }, 'np-error');
+    };
+  }
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-new-order]')) return newOrder();
+    const t = e.target.closest('[data-prod-sort]'); if (!t) return;
+    e.preventDefault(); X.sort = t.dataset.prodSort; localStorage.setItem('lm-prod-sort', X.sort); render();
+  });
 })();

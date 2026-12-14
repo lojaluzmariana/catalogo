@@ -1,6 +1,6 @@
 // Rodar: node tests/pedidos-extra.test.js
 const assert = require('assert/strict');
-Object.assign(globalThis, {window: globalThis, document: {addEventListener() {}}, E: s => String(s), money: n => 'R$ ' + Number(n).toFixed(2).replace('.', ','),
+Object.assign(globalThis, {localStorage: {getItem: () => null, setItem() {}}, window: globalThis, document: {addEventListener() {}}, E: s => String(s), money: n => 'R$ ' + Number(n).toFixed(2).replace('.', ','),
   MobileFeatures: {balance: o => ({remaining: o.total - (o.paid || 0)}), done: (o, i) => i.done || 0}, role: {area: 'completo'}});
 require('../app/pedidos-extra.js');
 const X = globalThis.OrderExtras;
@@ -27,4 +27,9 @@ assert.ok(X.doneButton(o, {id: 'i', quantity: 10, done: 4}).includes('Tudo pront
 assert.equal(X.doneButton(o, {id: 'i', quantity: 10, done: 10}), '');          // já pronto
 assert.equal(X.doneButton(o, {id: 'i', quantity: 10, stock: true}), '');       // veio do estoque
 globalThis.role = {area: 'vendas'}; assert.equal(X.doneButton(o, {id: 'i', quantity: 10}), '');  // Helena não marca produção
+// Ordem da produção: por prazo (sem prazo por último, empate pelo mais antigo) ou cronológica
+const P = [{id: 'a', deadline: '2026-12-30', created_at: '2026-12-01'}, {id: 'b', deadline: '2026-12-20', created_at: '2026-12-03'}, {id: 'c', created_at: '2026-12-02'}, {id: 'd', deadline: '2026-12-20', created_at: '2026-12-02'}];
+assert.deepEqual(X.sortProduction([...P]).map(x => x.id), ['d', 'b', 'a', 'c']);
+X.sort = 'data'; assert.deepEqual(X.sortProduction([...P]).map(x => x.id), ['a', 'c', 'd', 'b']);
+assert.ok(X.sortTabs().includes('Mais antigos primeiro'));
 console.log('pedidos-extra ok');
