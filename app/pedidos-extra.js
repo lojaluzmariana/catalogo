@@ -163,7 +163,8 @@
   X.freight = km => Number.isFinite(km) && km >= 0 && km <= 1000 ? r2(5 + Math.max(0, km - 5)) : null;
   X.discount = (sub, type, value) => {const v = Number.isFinite(value) && value > 0 ? value : 0; return type === 'pct' ? Math.min(sub, Math.round(sub * 100 * v / 100) / 100) : Math.min(sub, r2(v));};
 
-  function newOrder() {
+  function newOrder(pre) {
+    pre = pre || {};
     let rows = 1;
     modal('Nova venda', `<form id="np-form"><p class="hint">Digite o nome do produto e escolha na lista. O preço já vem preenchido e muda com a forma de pagamento: Pix, dinheiro e débito usam o preço Pix, crédito (até 3x) tem acréscimo e brinde não cobra. Você pode alterar o preço.</p>
       <div class="np-field"><label>Nome do cliente<input name="name" autocomplete="off" required></label><div class="np-sugg" id="ncs" role="listbox" hidden></div></div>
@@ -273,6 +274,12 @@
     f.elements.dtype.addEventListener('change', total);
     f.elements.dm.addEventListener('change', () => {$('np-del').hidden = f.elements.dm.value !== 'delivery'; total();});
     $('np-add').onclick = () => {$('np-rows').insertAdjacentHTML('beforeend', row(rows++));};
+    if (pre.name) {
+      f.elements.name.value = pre.name; f.elements.phone.value = pre.phone || ''; f.elements.deadline.value = pre.deadline || ''; f.elements.notes.value = pre.notes || '';
+      f.elements.n0.value = pre.product || '';
+      if (pre.price != null) {f.elements.p0.value = String(Number(pre.price).toFixed(2)).replace('.', ','); f.elements.p0.dispatchEvent(new Event('input', {bubbles: true}));}
+      total();
+    }
     f.onsubmit = e => {
       e.preventDefault();
       const it = items(), m = method(), delivery = f.elements.dm.value === 'delivery';
@@ -291,6 +298,7 @@
           p_items: it.map(i => ({name: chosen[i.n]?.pname || i.name, quantity: i.quantity, price: i.price, product_id: chosen[i.n]?.pid || null, variant: chosen[i.n]?.variant || '', cost: chosen[i.n]?.key ? null : costOf(i)})),
           p_discount: d, p_installments: m === 'credito' ? Number(f.elements.inst.value) : 1,
           p_delivery: delivery ? {method: 'delivery', distance_km: km, address: f.elements.addr.value.trim(), region: f.elements.region.value.trim(), reference: f.elements.ref.value.trim()} : {method: 'pickup'}});
+        if (pre.onDone) {try {await pre.onDone(r);} catch (_) {}}
         let received = '';
         if (paid > 0) {
           const n = m === 'credito' ? Number(f.elements.inst.value) : 1;
@@ -306,6 +314,7 @@
       }, 'np-error');
     };
   }
+  X.newOrder = newOrder;
   document.addEventListener('click', e => {
     if (e.target.closest('[data-new-order]')) return newOrder();
     const t = e.target.closest('[data-prod-sort]'); if (!t) return;
