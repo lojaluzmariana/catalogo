@@ -89,7 +89,7 @@
   X.fab = () => {const on = !!role && role.role === 'staff' && (route === 'hoje' || route === 'inicio'); fab.hidden = !on; document.body.classList.toggle('has-fab', on);};
 
   // Lançar pedido (venda manual). Precisa de Instalar_Lancar_Pedido.sql no Supabase.
-  const row = n => `<div class="card np-row"><label>Peça<input name="n${n}" list="np-names" placeholder="Ex.: Chaveiro" ${n === 0 ? 'required' : ''}></label><label>Quantidade<input name="q${n}" type="number" min="1" step="1" inputmode="numeric" value="1"></label><label>Preço unitário (R$)<input name="p${n}" inputmode="decimal" placeholder="0,00"></label></div>`;
+  const row = n => `<div class="card np-row"><div class="np-field"><label>Produto<input name="n${n}" autocomplete="off" placeholder="Digite o nome do produto" ${n === 0 ? 'required' : ''}></label><div class="np-sugg" id="ns${n}" role="listbox" hidden></div><div class="np-prev" id="nv${n}" hidden></div></div><label>Quantidade<input name="q${n}" type="number" min="1" step="1" inputmode="numeric" value="1"></label><label>Preço unitário (R$)<input name="p${n}" inputmode="decimal" placeholder="0,00"></label></div>`;
   // Preços sugeridos: Pix do catálogo e dos cálculos salvos. Só entram preços já definidos (o automático por custo fica na calculadora).
   // shortcut: não recalcula preço automático por custo nem taxas de cartão, quando precisar, mover a regra da calculadora para um módulo comum.
   const pos = n => n != null && n !== '' && Number.isFinite(Number(n)) && Number(n) > 0;
@@ -97,10 +97,10 @@
   const pixOf = t => pos(t.promo_manual_price) ? Number(t.promo_manual_price) : pos(t.promo_price) ? Number(t.promo_price) : pos(t.credit_price) ? r2(Number(t.credit_price) / 1.05) : null;
   const own = v => !!v && [v.promo_manual_price, v.promo_price, v.credit_price, v.cost].some(pos);
   X.priceList = (products, history) => {
-    const out = new Map(), add = (name, price, origin) => {const k = String(name || '').trim().toLowerCase(); if (k && !out.has(k)) out.set(k, {name: String(name).trim(), price, origin});};
+    const out = new Map(), add = (name, price, origin, photo = null) => {const k = String(name || '').trim().toLowerCase(); if (k && !out.has(k)) out.set(k, {name: String(name).trim(), price, origin, photo});};
     for (const p of products || []) {
       const vs = [...(p.product_variants || [])].sort((a, b) => (a.sort_order ?? 999) - (b.sort_order ?? 999));
-      if (vs.length) vs.forEach(v => add(p.name + (v.name ? ' · ' + v.name : ''), pixOf(own(v) ? v : p), 'Catálogo')); else add(p.name, pixOf(p), 'Catálogo');
+      if (vs.length) vs.forEach(v => add(p.name + (v.name ? ' · ' + v.name : ''), pixOf(own(v) ? v : p), 'Catálogo', v.photo_url || p.photo_url)); else add(p.name, pixOf(p), 'Catálogo', p.photo_url);
     }
     for (const h of history || []) {
       const r = h.results || {}, u = pos(r.unitPrice) ? Number(r.unitPrice) : null;
@@ -110,42 +110,64 @@
   };
   let priceCache = null;
   const prices = () => priceCache || (priceCache = Promise.all([
-    db.from('products').select('name,promo_manual_price,promo_price,credit_price,product_variants(name,sort_order,promo_manual_price,promo_price,credit_price,cost)').eq('active', true),
+    db.from('products').select('name,photo_url,promo_manual_price,promo_price,credit_price,product_variants(name,photo_url,sort_order,promo_manual_price,promo_price,credit_price,cost)').eq('active', true),
     db.from('calculadora_3d_historico').select('project,results').order('updated_at', {ascending: false})
   ]).then(([a, b]) => X.priceList(a.data, b.data)).catch(() => (priceCache = null, [])));
+  const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  X.match = (list, q, max = 4) => {const k = norm(q); return k ? list.filter(x => norm(x.name).includes(k)).sort((a, b) => norm(b.name).startsWith(k) - norm(a.name).startsWith(k) || a.name.localeCompare(b.name, 'pt-BR')).slice(0, max) : [];};
+  const thumb = x => {const u = x.photo && MobileCore.photo(x.photo); return u ? `<img src="${E(u)}" alt="" loading="lazy" onerror="this.outerHTML='<span class=&quot;np-ph&quot;>📦</span>'">` : '<span class="np-ph" aria-hidden="true">📦</span>';};
   const brl = n => Number(n).toFixed(2).replace('.', ',');
   const names = () => [...new Set(orders.flatMap(o => o.items.map(i => i.name)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const dec = v => Number(String(v || '').replace(/\./g, '').replace(',', '.'));
   function newOrder() {
     let rows = 1;
-    modal('Lançar pedido', `<form id="np-form"><datalist id="np-names">${names().map(n => `<option value="${E(n)}">`).join('')}</datalist><p class="hint">Escolha uma peça do catálogo ou dos cálculos salvos e o preço Pix já vem preenchido. Você pode alterar.</p>
+    modal('Lançar pedido', `<form id="np-form"><p class="hint">Digite o nome do produto e escolha na lista: aparecem a foto e o preço Pix, e o preço já vem preenchido. Você pode alterar.</p>
       <label>Nome do cliente<input name="name" required></label>
       <label>WhatsApp<input name="phone" inputmode="tel" placeholder="(84) 99999-9999"></label>
       <label>Forma de pagamento<select name="pay"><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option><option value="debito">Débito</option><option value="credito">Crédito</option><option value="brinde">Brinde</option></select></label>
       <label>Prazo de entrega<input name="deadline" type="date"></label>
-      <div id="np-rows">${row(0)}</div><button type="button" id="np-add">+ Outra peça</button>
+      <div id="np-rows">${row(0)}</div><button type="button" id="np-add">+ Outro produto</button>
       <label>Observações<textarea name="notes" rows="2"></textarea></label>
       <p id="np-total" class="muted">Total: ${money(0)}</p>
       <p id="np-error" class="error" role="alert"></p><div class="actions"><button class="primary">Lançar pedido</button><button type="button" data-close>Voltar</button></div></form>`);
     const f = $('np-form'), items = () => Array.from({length: rows}, (_, n) => ({name: String(f.elements['n' + n].value).trim(), quantity: Number(f.elements['q' + n].value), price: dec(f.elements['p' + n].value)})).filter(i => i.name);
     const total = () => {$('np-total').textContent = 'Total: ' + money(items().reduce((t, i) => t + (i.quantity || 0) * (i.price || 0), 0));};
-    let known = new Map();
-    prices().then(list => {
-      known = new Map(list.map(x => [x.name.toLowerCase(), x]));
-      const dl = $('np-names'); if (dl) dl.innerHTML = list.map(x => `<option value="${E(x.name)}" label="${E(x.origin + (x.price ? ' · R$ ' + brl(x.price) : ''))}">`).join('');
+    let pool = names().map(n => ({name: n, price: null, origin: 'Pedido anterior', photo: null})), found = {};
+    prices().then(list => {const have = new Set(list.map(x => x.name.toLowerCase())); pool = list.concat(pool.filter(x => !have.has(x.name.toLowerCase())));});
+    const hide = n => {const l = $('ns' + n); if (l) l.hidden = true;};
+    const preview = (n, x) => {
+      const v = $('nv' + n); if (!v) return;
+      v.hidden = !x; v.innerHTML = x ? `${thumb(x)}<div><strong>${E(x.name)}</strong><div class="muted">${E(x.origin)}${x.price ? ' · Pix R$ ' + brl(x.price) : ' · sem preço definido'}</div></div>` : '';
+    };
+    const pick = (n, x) => {
+      f.elements['n' + n].value = x.name; hide(n); preview(n, x);
+      const price = f.elements['p' + n];
+      if (x.price && (!price.value || price.dataset.auto === price.value)) {price.value = price.dataset.auto = brl(x.price);}
+      total();
+    };
+    const suggest = n => {
+      const l = $('ns' + n), q = f.elements['n' + n].value; if (!l) return;
+      const r = X.match(pool, q); found[n] = r;
+      l.hidden = !r.length;
+      l.innerHTML = r.map((x, i) => `<button type="button" class="np-opt" role="option" data-np-pick="${i}" data-np-row="${n}">${thumb(x)}<span class="np-info"><strong>${E(x.name)}</strong><small>${E(x.origin)}</small></span><span class="np-price">${x.price ? 'R$ ' + brl(x.price) : 'sem preço'}</span></button>`).join('');
+      if (r.length) l.scrollIntoView({block: 'nearest'});
+    };
+    f.addEventListener('mousedown', e => {if (e.target.closest('.np-opt')) e.preventDefault();});  // mantém o foco no campo ao tocar na sugestão
+    f.addEventListener('click', e => {const b = e.target.closest('.np-opt'); if (b) pick(Number(b.dataset.npRow), found[b.dataset.npRow][Number(b.dataset.npPick)]);});
+    f.addEventListener('focusin', e => {const m = /^n(\d+)$/.exec(e.target.name || ''); if (m) {suggest(m[1]); e.target.closest('.np-field').scrollIntoView({block: 'start'});}});
+    f.addEventListener('focusout', e => {const m = /^n(\d+)$/.exec(e.target.name || ''); if (m) setTimeout(() => hide(m[1]), 150);});
+    f.addEventListener('change', e => {   // nome digitado igual a um produto conhecido: usa o preço e mostra a prévia
+      const m = /^n(\d+)$/.exec(e.target.name || ''); if (!m) return;
+      const hit = pool.find(x => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
+      if (hit) pick(Number(m[1]), hit); else preview(m[1], null);
     });
-    f.addEventListener('change', e => {
-      const m = /^n(\d+)$/.exec(e.target.name || ''), hit = m && known.get(e.target.value.trim().toLowerCase());
-      const price = m && f.elements['p' + m[1]];
-      if (hit && hit.price && price && (!price.value || price.dataset.auto === price.value)) {price.value = price.dataset.auto = brl(hit.price); total();}
-    });
-    f.addEventListener('input', total);
+    f.addEventListener('input', e => {total(); const m = /^n(\d+)$/.exec(e.target.name || ''); if (m) suggest(m[1]);});
     $('np-add').onclick = () => {$('np-rows').insertAdjacentHTML('beforeend', row(rows++));};
     f.onsubmit = e => {
       e.preventDefault();
       const it = items();
       act(e.submitter, async () => {
-        if (it.some(i => !Number.isFinite(i.price) || i.price < 0)) throw new Error('Confira o preço de cada peça.');
+        if (it.some(i => !Number.isFinite(i.price) || i.price < 0)) throw new Error('Confira o preço de cada produto.');
         const r = await rpc('mobile_create_order', {p_name: f.elements.name.value, p_phone: f.elements.phone.value, p_payment: f.elements.pay.value, p_deadline: f.elements.deadline.value || null, p_notes: f.elements.notes.value, p_items: it});
         $('modal').close(); await load(true); toast('Pedido ' + r.number + ' lançado: ' + money(r.total) + '.');
       }, 'np-error');

@@ -48,4 +48,12 @@ assert.equal(by('Antigo').price, 20);                                     // só
 assert.equal(by('Quadro').price, 12.35);
 assert.equal(by('Quadro').origin, 'Cálculo salvo');
 assert.equal(by('Sem preço').price, null);
+// Busca enquanto digita: sem acento, começo do nome primeiro, no máximo 4, foto vem do catálogo
+const L = [{name: 'Terço Azul'}, {name: 'Chaveiro Nossa Senhora'}, {name: 'Quadro Santa Rita'}, {name: 'Nossa Senhora da Conceição'}, {name: 'Anjo da guarda'}];
+assert.deepEqual(X.match(L, 'senhora').map(x => x.name), ['Chaveiro Nossa Senhora', 'Nossa Senhora da Conceição']);
+assert.deepEqual(X.match(L, 'NOSSA').map(x => x.name), ['Nossa Senhora da Conceição', 'Chaveiro Nossa Senhora']);   // começa com o texto: primeiro
+assert.deepEqual(X.match(L, 'conceicao').map(x => x.name), ['Nossa Senhora da Conceição']);                        // sem acento
+assert.deepEqual(X.match(L, '  '), []);
+assert.equal(X.match(Array.from({length: 20}, (_, i) => ({name: 'Item ' + i})), 'item').length, 4);
+assert.equal(X.priceList([{name: 'Chaveiro', photo_url: 'https://x/c.jpg', promo_price: 5, product_variants: [{name: 'Azul', photo_url: 'https://x/a.jpg', promo_price: 6}]}], []).find(x => x.name === 'Chaveiro · Azul').photo, 'https://x/a.jpg');
 console.log('pedidos-extra ok');

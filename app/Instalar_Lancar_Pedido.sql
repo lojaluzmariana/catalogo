@@ -6,10 +6,10 @@ begin
   perform public.mobile_require_staff();
   if btrim(coalesce(p_name, '')) = '' then raise exception 'Informe o nome do cliente.'; end if;
   if coalesce(p_payment, '') not in ('pix', 'dinheiro', 'debito', 'credito', 'brinde') then raise exception 'Escolha a forma de pagamento.'; end if;
-  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'Inclua pelo menos uma peça.'; end if;
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'Inclua pelo menos um produto.'; end if;
   for it in select * from jsonb_array_elements(p_items) loop
     n := btrim(coalesce(it->>'name', '')); q := (it->>'quantity')::numeric; pr := (it->>'price')::numeric;
-    if n = '' then raise exception 'Informe o nome de cada peça.'; end if;
+    if n = '' then raise exception 'Informe o nome de cada produto.'; end if;
     if q is null or q < 1 or q <> trunc(q) then raise exception 'A quantidade precisa ser um número inteiro maior que zero.'; end if;
     if pr is null or pr < 0 then raise exception 'O preço não pode ser negativo.'; end if;
     tot := tot + q * pr;
