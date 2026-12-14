@@ -84,11 +84,35 @@
 
   // Lançar pedido (venda manual). Precisa de Instalar_Lancar_Pedido.sql no Supabase.
   const row = n => `<div class="card np-row"><label>Peça<input name="n${n}" list="np-names" placeholder="Ex.: Chaveiro" ${n === 0 ? 'required' : ''}></label><label>Quantidade<input name="q${n}" type="number" min="1" step="1" inputmode="numeric" value="1"></label><label>Preço unitário (R$)<input name="p${n}" inputmode="decimal" placeholder="0,00"></label></div>`;
+  // Preços sugeridos: Pix do catálogo e dos cálculos salvos. Só entram preços já definidos (o automático por custo fica na calculadora).
+  // shortcut: não recalcula preço automático por custo nem taxas de cartão, quando precisar, mover a regra da calculadora para um módulo comum.
+  const pos = n => n != null && n !== '' && Number.isFinite(Number(n)) && Number(n) > 0;
+  const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+  const pixOf = t => pos(t.promo_manual_price) ? Number(t.promo_manual_price) : pos(t.promo_price) ? Number(t.promo_price) : pos(t.credit_price) ? r2(Number(t.credit_price) / 1.05) : null;
+  const own = v => !!v && [v.promo_manual_price, v.promo_price, v.credit_price, v.cost].some(pos);
+  X.priceList = (products, history) => {
+    const out = new Map(), add = (name, price, origin) => {const k = String(name || '').trim().toLowerCase(); if (k && !out.has(k)) out.set(k, {name: String(name).trim(), price, origin});};
+    for (const p of products || []) {
+      const vs = [...(p.product_variants || [])].sort((a, b) => (a.sort_order ?? 999) - (b.sort_order ?? 999));
+      if (vs.length) vs.forEach(v => add(p.name + (v.name ? ' · ' + v.name : ''), pixOf(own(v) ? v : p), 'Catálogo')); else add(p.name, pixOf(p), 'Catálogo');
+    }
+    for (const h of history || []) {
+      const r = h.results || {}, u = pos(r.unitPrice) ? Number(r.unitPrice) : null;
+      add(h.project || 'Sem nome', u == null ? null : r2(u), 'Cálculo salvo');
+    }
+    return [...out.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  };
+  let priceCache = null;
+  const prices = () => priceCache || (priceCache = Promise.all([
+    db.from('products').select('name,promo_manual_price,promo_price,credit_price,product_variants(name,sort_order,promo_manual_price,promo_price,credit_price,cost)').eq('active', true),
+    db.from('calculadora_3d_historico').select('project,results').order('updated_at', {ascending: false})
+  ]).then(([a, b]) => X.priceList(a.data, b.data)).catch(() => (priceCache = null, [])));
+  const brl = n => Number(n).toFixed(2).replace('.', ',');
   const names = () => [...new Set(orders.flatMap(o => o.items.map(i => i.name)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const dec = v => Number(String(v || '').replace(/\./g, '').replace(',', '.'));
   function newOrder() {
     let rows = 1;
-    modal('Lançar pedido', `<form id="np-form"><datalist id="np-names">${names().map(n => `<option value="${E(n)}">`).join('')}</datalist>
+    modal('Lançar pedido', `<form id="np-form"><datalist id="np-names">${names().map(n => `<option value="${E(n)}">`).join('')}</datalist><p class="hint">Escolha uma peça do catálogo ou dos cálculos salvos e o preço Pix já vem preenchido. Você pode alterar.</p>
       <label>Nome do cliente<input name="name" required></label>
       <label>WhatsApp<input name="phone" inputmode="tel" placeholder="(84) 99999-9999"></label>
       <label>Forma de pagamento<select name="pay"><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option><option value="debito">Débito</option><option value="credito">Crédito</option><option value="brinde">Brinde</option></select></label>
@@ -99,6 +123,16 @@
       <p id="np-error" class="error" role="alert"></p><div class="actions"><button class="primary">Lançar pedido</button><button type="button" data-close>Voltar</button></div></form>`);
     const f = $('np-form'), items = () => Array.from({length: rows}, (_, n) => ({name: String(f.elements['n' + n].value).trim(), quantity: Number(f.elements['q' + n].value), price: dec(f.elements['p' + n].value)})).filter(i => i.name);
     const total = () => {$('np-total').textContent = 'Total: ' + money(items().reduce((t, i) => t + (i.quantity || 0) * (i.price || 0), 0));};
+    let known = new Map();
+    prices().then(list => {
+      known = new Map(list.map(x => [x.name.toLowerCase(), x]));
+      const dl = $('np-names'); if (dl) dl.innerHTML = list.map(x => `<option value="${E(x.name)}" label="${E(x.origin + (x.price ? ' · R$ ' + brl(x.price) : ''))}">`).join('');
+    });
+    f.addEventListener('change', e => {
+      const m = /^n(\d+)$/.exec(e.target.name || ''), hit = m && known.get(e.target.value.trim().toLowerCase());
+      const price = m && f.elements['p' + m[1]];
+      if (hit && hit.price && price && (!price.value || price.dataset.auto === price.value)) {price.value = price.dataset.auto = brl(hit.price); total();}
+    });
     f.addEventListener('input', total);
     $('np-add').onclick = () => {$('np-rows').insertAdjacentHTML('beforeend', row(rows++));};
     f.onsubmit = e => {

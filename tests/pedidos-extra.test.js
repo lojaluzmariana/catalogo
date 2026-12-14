@@ -32,4 +32,20 @@ const P = [{id: 'a', deadline: '2026-12-30', created_at: '2026-12-01'}, {id: 'b'
 assert.deepEqual(X.sortProduction([...P]).map(x => x.id), ['d', 'b', 'a', 'c']);
 X.sort = 'data'; assert.deepEqual(X.sortProduction([...P]).map(x => x.id), ['a', 'c', 'd', 'b']);
 assert.ok(X.sortTabs().includes('Mais antigos primeiro'));
+// Preços sugeridos: catálogo primeiro; só preço já definido; sem duplicar nome
+const PL = X.priceList(
+  [{name: 'Chaveiro', promo_manual_price: 4.5, product_variants: []},
+   {name: 'Terço', promo_price: 30, product_variants: [{name: 'Azul', sort_order: 1, promo_manual_price: 35}, {name: 'Rosa', sort_order: 2, cost: 8}, {name: 'Cru', sort_order: 3}]},
+   {name: 'Antigo', credit_price: 21, product_variants: []}],
+  [{project: 'chaveiro', results: {unitPrice: 9}}, {project: 'Quadro', results: {unitPrice: 12.345}}, {project: 'Sem preço', results: {}}]);
+const by = n => PL.find(x => x.name === n);
+assert.equal(by('Chaveiro').price, 4.5);                                  // catálogo vence o cálculo de mesmo nome
+assert.equal(PL.filter(x => x.name.toLowerCase() === 'chaveiro').length, 1);
+assert.equal(by('Terço · Azul').price, 35);                               // variante com preço próprio
+assert.equal(by('Terço · Rosa').price, null);                             // variante só com custo: sem preço sugerido
+assert.equal(by('Terço · Cru').price, 30);                                // variante sem preço herda o produto
+assert.equal(by('Antigo').price, 20);                                     // só crédito: crédito / 1,05
+assert.equal(by('Quadro').price, 12.35);
+assert.equal(by('Quadro').origin, 'Cálculo salvo');
+assert.equal(by('Sem preço').price, null);
 console.log('pedidos-extra ok');
