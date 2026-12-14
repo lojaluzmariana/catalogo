@@ -1,7 +1,7 @@
 // Rodar: node tests/pedidos-extra.test.js
 const assert = require('assert/strict');
 Object.assign(globalThis, {localStorage: {getItem: () => null, setItem() {}}, window: globalThis, document: {addEventListener() {}, createElement: () => ({setAttribute() {}}), body: {appendChild() {}, classList: {toggle() {}}}}, E: s => String(s), money: n => 'R$ ' + Number(n).toFixed(2).replace('.', ','),
-  MobileFeatures: {balance: o => ({remaining: o.total - (o.paid || 0)}), done: (o, i) => i.done || 0}, role: {area: 'completo'}});
+  MobileFeatures: {balance: o => ({remaining: o.total - (o.paid || 0), received: o.paid || 0}), done: (o, i) => i.done || 0}, role: {area: 'completo'}});
 require('../app/pedidos-extra.js');
 const X = globalThis.OrderExtras;
 const o = {id: 'a', number: 99, name: 'Ingrid Souza', phone: '(84) 99999-1234', total: 120, ready: true, status: 'em_andamento', payment_method: 'pix', items: []};
@@ -83,4 +83,26 @@ assert.equal(X.discount(50, 'rs', 80), 50); assert.equal(X.discount(50, 'rs', Na
 // Cobrança no crédito mostra as parcelas
 assert.match(X.charge({...o, payment_method: 'credito', installments: 3}), /No crédito, fica em 3x de R\$ 40,00\./);
 assert.match(X.charge({...o, payment_method: 'credito'}), /No crédito, fica em 1x de R\$ 120,00\./);
+// Resumo da venda para o cliente
+X.pix = 'chave@loja.com';
+const SV = {id: 'z', number: 110, name: 'Ingrid Souza', phone: '84999991234', status: 'novo', total: 107, discount: 11, payment_method: 'credito', installments: 3, deadline: '2026-12-19',
+  delivery_details: {method: 'delivery', fee: 8, address: 'Rua das Flores, 100'}, items: [{name: 'Terço', model: 'Azul', quantity: 10, price: 10}, {name: 'Chaveiro', quantity: 2, price: 5}]};
+const T = X.summary(SV);
+assert.match(T, /^Oi, Ingrid! .*pedido 110:\n\n• 10 × Terço · Azul — R\$ 100,00\n• 2 × Chaveiro — R\$ 10,00\nDesconto: −R\$ 11,00\nFrete: R\$ 8,00\nEntrega: Rua das Flores, 100\n\nTotal: R\$ 107,00 \(crédito\) em 3x de R\$ 35,67\nPrazo: 19\/12\/2026\n\nQualquer dúvida/);
+assert.ok(!T.includes('Chave Pix'));                                            // só no Pix
+const T2 = X.summary({...SV, payment_method: 'pix', installments: null, discount: null, delivery_details: {method: 'pickup'}, deadline: null});
+assert.match(T2, /Retirada na loja\n\nTotal: R\$ 107,00 \(Pix\)\nChave Pix: chave@loja\.com\n\nQualquer/);
+assert.ok(!T2.includes('Desconto') && !T2.includes('Prazo'));
+assert.match(X.summary({...SV, payment_method: 'brinde', total: 0}), /Total: brinde, sem cobrança/);
+assert.ok(X.buttons(SV).includes('Enviar resumo da venda'));
+assert.ok(!X.buttons({...SV, items: [{name: 'A', quantity: 1}]}).includes('Enviar resumo'));   // sem preço dos itens: sem resumo
+assert.ok(!X.buttons({...SV, phone: ''}).includes('Enviar resumo'));
+// Resumo do mês: só pedidos deste mês, sem cancelados; recebido, a receber e forma de pagamento
+const ago = d => new Date(Date.now() - d * 864e5).toISOString(), mes = new Date(); mes.setDate(1); mes.setHours(12);
+globalThis.orders = [{status: 'novo', created_at: mes.toISOString(), total: 100, paid: 40, payment_method: 'pix'}, {status: 'concluido', created_at: mes.toISOString(), total: 50, paid: 50, payment_method: 'credito'},
+  {status: 'cancelado', created_at: mes.toISOString(), total: 999, payment_method: 'pix'}, {status: 'concluido', created_at: ago(70), total: 700, paid: 700, payment_method: 'pix'}, {status: 'novo', created_at: mes.toISOString(), total: 0, payment_method: 'brinde'}];
+const MC = X.monthCard();
+assert.match(MC, /Pedidos<\/span><strong>3<\/strong>/); assert.match(MC, /Vendido<\/span><strong>R\$ 150,00/);
+assert.match(MC, /Recebido<\/span><strong>R\$ 90,00/); assert.match(MC, /A receber<\/span><strong>R\$ 60,00/);
+assert.match(MC, /Pix · 1 pedido<\/span><strong>R\$ 100,00/); assert.ok(!MC.includes('999') && !MC.includes('incompleto'));
 console.log('pedidos-extra ok');

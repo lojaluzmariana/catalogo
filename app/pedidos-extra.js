@@ -25,7 +25,35 @@
     const now = Date.now(), list = orders.filter(o => o.status === 'novo' && now - new Date(o.created_at).getTime() > 2 * 864e5).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
     return list.length ? `<section class="card today-notice"><h2>Pedidos parados</h2><p class="hint">Novos há mais de 2 dias, ainda sem andamento.</p>${list.slice(0, 5).map(o => `<article class="today-line"><div><strong>Pedido ${E(o.number)} · ${E(o.name)}</strong><small>Há ${Math.floor((now - new Date(o.created_at)) / 864e5)} dias · ${money(o.total)}</small></div><button data-order="${E(o.id)}">Abrir pedido</button></article>`).join('')}${list.length > 5 ? `<p class="hint">e mais ${list.length - 5}. Veja em Pedidos → Novos.</p>` : ''}</section>` : '';
   };
+  // 6) Resumo do mês: vendido, recebido e a receber, por forma de pagamento. Considera os pedidos que o app carrega (abertos e os últimos 200 concluídos).
+  X.monthCard = () => {
+    const now = new Date(), start = new Date(now.getFullYear(), now.getMonth(), 1).getTime(), at = o => new Date(o.created_at).getTime();
+    const list = orders.filter(o => o.status !== 'cancelado' && at(o) >= start);
+    const done = orders.filter(o => o.status === 'concluido'), partial = done.length >= 200 && Math.min(...done.map(at)) >= start;
+    const sum = (arr, f) => arr.reduce((t, o) => t + f(o), 0), by = {};
+    list.forEach(o => {const k = o.payment_method || 'outro'; (by[k] = by[k] || {n: 0, t: 0}); by[k].n++; by[k].t += Number(o.total) || 0;});
+    const names = {pix: 'Pix', dinheiro: 'Dinheiro', debito: 'Débito', credito: 'Crédito', brinde: 'Brinde'};
+    return `<section class="card"><h2>Resumo de ${E(now.toLocaleDateString('pt-BR', {month: 'long'}))}</h2>
+      <div class="row"><span>Pedidos</span><strong>${list.length}</strong></div>
+      <div class="row"><span>Vendido</span><strong>${money(sum(list, o => Number(o.total) || 0))}</strong></div>
+      <div class="row"><span>Recebido</span><strong>${money(sum(list, o => MobileFeatures.balance(o).received))}</strong></div>
+      <div class="row"><span>A receber</span><strong>${money(sum(list, o => o.payment_method === 'brinde' ? 0 : MobileFeatures.balance(o).remaining))}</strong></div>
+      ${Object.entries(by).map(([k, v]) => `<div class="row"><span>${E(names[k] || k)} · ${v.n} pedido${v.n > 1 ? 's' : ''}</span><strong>${money(v.t)}</strong></div>`).join('')}
+      <p class="hint">Conta os pedidos lançados neste mês, sem os cancelados.${partial ? ' Atenção: o app só carrega os últimos 200 concluídos, então o começo do mês pode estar incompleto.' : ''}</p></section>`;
+  };
   X.ready = o => {const m = o.delivery_details?.method; return `Oi, ${first(o)}! Seu pedido ${o.number} ficou pronto! ${m === 'pickup' ? 'Pode retirar quando quiser.' : m === 'delivery' ? 'Vamos combinar a entrega.' : 'Vamos combinar a retirada ou a entrega?'} Luz Mariana`;};
+  // Resumo da venda para mandar ao cliente (itens, desconto, entrega, total, prazo e, no Pix, a chave).
+  X.summary = o => {
+    const rs = n => money(n), items = o.items || [], d = Number(o.discount) || 0, del = o.delivery_details, n = Number(o.installments) || 1;
+    const fee = del?.method === 'delivery' ? Number(del.fee) || 0 : 0, total = Number(o.total) || 0, pay = {pix: 'Pix', dinheiro: 'dinheiro', debito: 'débito', credito: 'crédito'}[o.payment_method];
+    return [`Oi, ${first(o)}! Aqui é da Luz Mariana. Segue o resumo do seu pedido ${o.number}:`, '',
+      ...items.map(i => `• ${i.quantity} × ${i.name}${i.model ? ' · ' + i.model : ''}${i.price != null ? ' — ' + rs(Number(i.price) * Number(i.quantity)) : ''}`),
+      d ? `Desconto: −${rs(d)}` : null, fee ? `Frete: ${rs(fee)}` : null,
+      del?.method === 'pickup' ? 'Retirada na loja' : del?.method === 'delivery' ? 'Entrega' + (del.address ? ': ' + del.address : '') : null, '',
+      o.payment_method === 'brinde' ? 'Total: brinde, sem cobrança' : `Total: ${rs(total)}${pay ? ' (' + pay + ')' : ''}${o.payment_method === 'credito' && n > 1 ? ` em ${n}x de ${rs(total / n)}` : ''}`,
+      o.deadline ? 'Prazo: ' + String(o.deadline).slice(0, 10).split('-').reverse().join('/') : null,
+      o.payment_method === 'pix' && X.pix ? 'Chave Pix: ' + X.pix : null, '', 'Qualquer dúvida é só chamar!'].filter(x => x !== null).join('\n');
+  };
   const wa = (o, text, label, cls = '') => `<a ${cls ? `class="${cls}" ` : ''}href="${E(X.link(o, text))}" target="_blank" rel="noopener">${label}</a>`;
 
   // Botões do detalhe do pedido.
@@ -33,6 +61,7 @@
     const open = !['concluido', 'cancelado'].includes(o.status), p = phone(o);
     return (p && open && o.ready ? wa(o, X.ready(o), 'Avisar: pedido pronto', 'success') : '')
       + (p && open && MobileFeatures.balance(o).remaining > 0 && o.payment_method !== 'brinde' ? wa(o, X.charge(o), 'Cobrar saldo pelo WhatsApp') : '')
+      + (p && open && (o.items || []).length && o.items.every(i => i.price != null) ? wa(o, X.summary(o), 'Enviar resumo da venda') : '')
       + `<button data-repeat-order="${E(o.id)}">Repetir pedido</button>`;
   };
 
@@ -91,7 +120,7 @@
   X.fab = () => {const on = !!role && role.role === 'staff' && (route === 'hoje' || route === 'inicio'); fab.hidden = !on; document.body.classList.toggle('has-fab', on);};
 
   // Lançar pedido (venda manual). Precisa de Instalar_Lancar_Pedido.sql no Supabase.
-  const row = n => `<div class="card np-row"><div class="np-field"><label>Produto<input name="n${n}" autocomplete="off" placeholder="Digite o nome do produto" ${n === 0 ? 'required' : ''}></label><div class="np-sugg" id="ns${n}" role="listbox" hidden></div><div class="np-prev" id="nv${n}" hidden></div></div><label>Quantidade<input name="q${n}" type="number" min="1" step="1" inputmode="numeric" value="1"></label><label>Preço unitário (R$)<input name="p${n}" inputmode="decimal" placeholder="0,00"></label></div>`;
+  const row = n => `<div class="card np-row"><div class="np-field"><label>Produto<input name="n${n}" autocomplete="off" placeholder="Digite o nome do produto" ${n === 0 ? 'required' : ''}></label><div class="np-sugg" id="ns${n}" role="listbox" hidden></div><div class="np-prev" id="nv${n}" hidden></div></div><label>Quantidade<input name="q${n}" type="number" min="1" step="1" inputmode="numeric" value="1"></label><label>Preço unitário (R$)<input name="p${n}" inputmode="decimal" placeholder="0,00"></label><label class="np-cost" id="nc${n}" hidden>Custo por unidade (R$, interno)<input name="c${n}" inputmode="decimal" placeholder="Ex.: 2,50"></label></div>`;
   // Preços sugeridos: Pix do catálogo e dos cálculos salvos. Só entram preços já definidos (o automático por custo fica na calculadora).
   // shortcut: não recalcula preço automático por custo nem taxas de cartão, quando precisar, mover a regra da calculadora para um módulo comum.
   const pos = n => n != null && n !== '' && Number.isFinite(Number(n)) && Number(n) > 0;
@@ -106,7 +135,8 @@
     }
     for (const h of history || []) {
       const r = h.results || {}, u = pos(r.unitPrice) ? Number(r.unitPrice) : null;
-      add(h.project || 'Sem nome', u == null ? null : r2(u), 'Cálculo salvo');
+      const uc = r.unitCost == null || r.unitCost === '' ? NaN : Number(r.unitCost);
+      add(h.project || 'Sem nome', u == null ? null : r2(u), 'Cálculo salvo', null, {cost: Number.isFinite(uc) && uc >= 0 ? r2(uc) : null});
     }
     return [...out.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   };
@@ -146,6 +176,7 @@
       <label>Entrega<select name="dm"><option value="pickup">Retirada na loja</option><option value="delivery">Entrega</option></select></label>
       <div id="np-del" hidden><label>Distância (km)<input name="km" inputmode="decimal"></label><label>Endereço<input name="addr" placeholder="Rua, número"></label><label>Bairro ou região<input name="region"></label><label>Referência (opcional)<input name="ref"></label><p id="np-fee" class="hint"></p></div>
       <label>Observações<textarea name="notes" rows="2"></textarea></label>
+      <div id="np-paid"><label>Valor já recebido, o sinal (R$)<input name="paid" inputmode="decimal" placeholder="0,00"></label><div class="actions"><button type="button" data-np-paid="half">Sinal de 50%</button><button type="button" data-np-paid="all">Pago por inteiro</button></div></div>
       <p id="np-total" class="np-total">Total: ${money(0)}</p><p id="np-detail" class="muted" hidden></p><p id="np-compare" class="muted" hidden></p>
       <p id="np-error" class="error" role="alert"></p><div class="actions"><button class="primary">Lançar pedido</button><button type="button" data-close>Voltar</button></div></form>`);
     const f = $('np-form'), method = () => f.elements.pay.value, base = {}, chosen = {}, sur = X.surcharge();
@@ -153,9 +184,13 @@
     const label = {pix: 'Pix', dinheiro: 'Dinheiro', debito: 'Débito', credito: 'Crédito', brinde: 'Brinde'};
     const fee = () => f.elements.dm.value === 'delivery' ? X.freight(dec(f.elements.km.value)) || 0 : 0;
     const disc = sub => X.discount(sub, f.elements.dtype.value, dec(f.elements.disc.value));
+    let grand = 0;
+    const syncCost = n => {const l = $('nc' + n); if (l) l.hidden = !String(f.elements['n' + n].value).trim() || !!chosen[n]?.key;};
     const total = () => {
+      for (let n = 0; n < rows; n++) syncCost(n);
       const it = items(), sel = it.reduce((t, i) => t + (i.quantity || 0) * (i.price || 0), 0), m = method(), d = m === 'brinde' ? 0 : disc(sel), fr = m === 'brinde' ? 0 : fee();
       const parts = [], n = Number(f.elements.inst.value);
+      grand = r2(sel - d + fr); $('np-paid').hidden = m === 'brinde';
       $('np-total').textContent = m === 'brinde' ? 'Total: ' + money(0) + ' (brinde, sem cobrança)' : 'Total (' + label[m] + '): ' + money(sel - d + fr);
       if (m !== 'brinde') {if (d) parts.push('Produtos ' + money(sel) + ' · Desconto −' + money(d)); if (fr) parts.push('Frete +' + money(fr)); if (m === 'credito' && n > 1) parts.push(n + 'x de ' + money((sel - d + fr) / n));}
       $('np-detail').hidden = !parts.length; $('np-detail').textContent = parts.join(' · ');
@@ -189,6 +224,7 @@
       f.elements['n' + n].value = x.name; chosen[n] = x.key ? x : null; hide(n); preview(n, x);
       const price = f.elements['p' + n];
       if (x.price && (!price.value || price.dataset.auto === price.value)) {base[n] = x.price; setPrice(n);}
+      if (x.cost != null && !x.key && !f.elements['c' + n].value) f.elements['c' + n].value = brl(x.cost);
       total();
     };
     const suggest = n => {
@@ -208,6 +244,7 @@
     f.addEventListener('click', e => {
       const b = e.target.closest('.np-opt'), u = e.target.closest('[data-np-date]');
       if (u) {f.elements.deadline.value = u.dataset.npDate; total(); return;}
+      const pd = e.target.closest('[data-np-paid]'); if (pd) {f.elements.paid.value = brl(pd.dataset.npPaid === 'half' ? r2(grand / 2) : grand); return;}
       if (!b) return;
       if (b.dataset.npCust !== undefined) {const c = foundC[Number(b.dataset.npCust)]; f.elements.name.value = c.name; if (c.phone) f.elements.phone.value = c.phone; $('ncs').hidden = true; return;}
       pick(Number(b.dataset.npRow), found[b.dataset.npRow][Number(b.dataset.npPick)]);
@@ -226,6 +263,7 @@
       const m = /^n(\d+)$/.exec(e.target.name || ''), pm = /^p(\d+)$/.exec(e.target.name || '');
       if (pm && method() !== 'brinde') {const v = dec(e.target.value); base[pm[1]] = Number.isFinite(v) && e.target.value.trim() ? X.toBase(v, method(), sur) : null;}
       if (m && chosen[m[1]] && chosen[m[1]].name.toLowerCase() !== e.target.value.trim().toLowerCase()) chosen[m[1]] = null;
+      if (e.target.name === 'paid') return;
       if (e.target.name === 'name') suggestCust();
       if (e.target.name === 'km') {const x = X.freight(dec(e.target.value)); $('np-fee').textContent = x == null ? '' : 'Frete: ' + money(x) + ' (R$ 5 até 5 km, mais R$ 1 por km acima disso)';}
       total(); if (m) suggest(m[1]);
@@ -240,16 +278,31 @@
       const it = items(), m = method(), delivery = f.elements.dm.value === 'delivery';
       act(e.submitter, async () => {
         if (it.some(i => !Number.isFinite(i.price) || i.price < 0)) throw new Error('Confira o preço de cada produto.');
-        const sub = it.reduce((t, i) => t + i.quantity * i.price, 0), d = m === 'brinde' ? 0 : disc(sub);
+        const sub = it.reduce((t, i) => t + i.quantity * i.price, 0), d = m === 'brinde' ? 0 : disc(sub), paid = m === 'brinde' || !f.elements.paid.value.trim() ? 0 : dec(f.elements.paid.value);
         if (Number.isFinite(dec(f.elements.disc.value)) && f.elements.dtype.value === 'rs' && dec(f.elements.disc.value) > sub + 1e-9) throw new Error('O desconto não pode ser maior que o valor dos produtos.');
         if (f.elements.dtype.value === 'pct' && dec(f.elements.disc.value) > 100) throw new Error('O desconto em % não pode passar de 100.');
         const km = dec(f.elements.km.value);
         if (delivery && (X.freight(km) == null || f.elements.addr.value.trim().length < 8 || f.elements.region.value.trim().length < 2)) throw new Error('Confira distância, endereço e região da entrega.');
+        if (!Number.isFinite(paid) || paid < 0 || paid > grand + 1e-9) throw new Error('O valor já recebido precisa ser entre zero e o total do pedido.');
+        const costOf = i => {const c = f.elements['c' + i.n], v = c && !$('nc' + i.n).hidden && c.value.trim() ? dec(c.value) : null; return Number.isFinite(v) && v >= 0 ? v : null;};
+        const noCost = paid > 0 ? it.find(i => !chosen[i.n]?.key && costOf(i) == null) : null;
+        if (noCost) throw new Error('Informe o custo por unidade de "' + noCost.name + '" para registrar o sinal no Caixa.');
         const r = await rpc('mobile_create_order', {p_name: f.elements.name.value, p_phone: f.elements.phone.value, p_payment: m, p_deadline: f.elements.deadline.value || null, p_notes: f.elements.notes.value,
-          p_items: it.map(i => ({name: chosen[i.n]?.pname || i.name, quantity: i.quantity, price: i.price, product_id: chosen[i.n]?.pid || null, variant: chosen[i.n]?.variant || ''})),
+          p_items: it.map(i => ({name: chosen[i.n]?.pname || i.name, quantity: i.quantity, price: i.price, product_id: chosen[i.n]?.pid || null, variant: chosen[i.n]?.variant || '', cost: chosen[i.n]?.key ? null : costOf(i)})),
           p_discount: d, p_installments: m === 'credito' ? Number(f.elements.inst.value) : 1,
           p_delivery: delivery ? {method: 'delivery', distance_km: km, address: f.elements.addr.value.trim(), region: f.elements.region.value.trim(), reference: f.elements.ref.value.trim()} : {method: 'pickup'}});
-        $('modal').close(); await load(true); toast('Pedido ' + r.number + ' lançado: ' + money(r.total) + '.');
+        let received = '';
+        if (paid > 0) {
+          const n = m === 'credito' ? Number(f.elements.inst.value) : 1;
+          try {await rpc('mobile_receive_payment', {p_order: r.id, p_amount: r2(paid), p_method: m, p_installments: n, p_card_rate: MobileFeatures.rate(m, n), p_request: LMUUID()}); received = `Sinal de ${money(paid)} registrado no Caixa.`;}
+          catch (err) {received = `O pedido foi lançado, mas o sinal não foi registrado: ${errorMessage(err)} Confira em "Receber pagamento" no pedido antes de tentar de novo.`;}
+        }
+        $('modal').close(); await load(true);
+        const o = orders.find(x => x.id === r.id);
+        if (o && phone(o)) {
+          modal('Pedido ' + r.number + ' lançado', `<p><strong>${E(o.name)}</strong> · ${money(r.total)}</p>${received ? `<p class="${received.startsWith('O pedido') ? 'error' : 'muted'}">${E(received)}</p>` : ''}<p>Quer mandar o resumo da venda para o cliente?</p>
+            <div class="actions">${wa(o, X.summary(o), 'Enviar resumo ao cliente', 'success')}<button type="button" data-close>Agora não</button></div>`);
+        } else toast('Pedido ' + r.number + ' lançado: ' + money(r.total) + '.' + (received ? ' ' + received : ''));
       }, 'np-error');
     };
   }

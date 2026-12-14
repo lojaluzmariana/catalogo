@@ -5,7 +5,7 @@ create or replace function public.mobile_create_order(p_name text, p_phone text,
   p_discount numeric default 0, p_delivery jsonb default null, p_installments int default 1)
 returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
 declare it jsonb; new_id uuid; new_number int; sub numeric := 0; q numeric; pr numeric; n text; disc numeric := coalesce(p_discount, 0);
-        del jsonb; fee numeric := 0; tot numeric; inst int := 1; meta jsonb; pid uuid; vname text; body text;
+        del jsonb; fee numeric := 0; tot numeric; inst int := 1; meta jsonb; pid uuid; vname text; body text; custos jsonb := '{}'::jsonb; linha uuid; c numeric;
 begin
   perform public.mobile_require_staff();
   if btrim(coalesce(p_name, '')) = '' then raise exception 'Informe o nome do cliente.'; end if;
@@ -41,8 +41,15 @@ begin
       if pid is null or (vname is not null and not exists (select 1 from public.product_variants where product_id = pid and name = vname)) then vname := null; end if;
     else vname := null; end if;
     insert into public.order_items (order_id, product_id, product_name, variant_name, unit_price, quantity, fulfilled_from_stock)
-    values (new_id, pid, btrim(it->>'name'), vname, (it->>'price')::numeric, (it->>'quantity')::int, false);
+    values (new_id, pid, btrim(it->>'name'), vname, (it->>'price')::numeric, (it->>'quantity')::int, false) returning id into linha;
+    -- Custo por unidade (produto fora do catálogo ou cálculo salvo): o primeiro recebimento do pedido precisa dele para lançar o custo no Caixa.
+    c := nullif(it->>'cost', '')::numeric;
+    if c is not null and c >= 0 and c < 100000 then custos := jsonb_set(custos, array[linha::text], to_jsonb(round(c, 2))); end if;
   end loop;
+  if custos <> '{}'::jsonb then
+    meta := meta || jsonb_build_object('calculatorCosts', custos);
+    update public.orders set notes = coalesce(replace(body, '[[LM_ADMIN_META:', '[LM_ADMIN_META:') || E'\n\n', '') || '[[LM_ADMIN_META:' || replace(encode(convert_to(meta::text, 'UTF8'), 'base64'), E'\n', '') || ']]' where id = new_id;
+  end if;
   if btrim(coalesce(p_phone, '')) <> '' then
     perform public.upsert_customer_from_order(p_name => btrim(p_name), p_whatsapp => btrim(p_phone), p_instagram => null);
   end if;
@@ -51,21 +58,4 @@ end $$;
 revoke all on function public.mobile_create_order(text, text, text, date, text, jsonb, numeric, jsonb, int) from public, anon;
 grant execute on function public.mobile_create_order(text, text, text, date, text, jsonb, numeric, jsonb, int) to authenticated;
 
--- A lista de pedidos do app passa a trazer também as parcelas do crédito.
-CREATE OR REPLACE FUNCTION public.mobile_store_orders()
- RETURNS jsonb
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO 'pg_catalog', 'public'
-AS $function$
-declare result jsonb;
-begin
- if not public.mobile_is_staff() then raise exception 'Acesso restrito à loja.';end if;
- select coalesce(jsonb_agg(x.data order by x.created_at desc),'[]') into result from(
- select o.created_at,jsonb_build_object('id',o.id,'number',o.order_number,'name',o.customer_name,'phone',o.customer_whatsapp,'status',o.status,'total',o.total,'paid_at',o.paid_at,'payment_method',o.payment_method,'updated_at',o.updated_at,'deadline',o.custom_deadline_date,'created_at',o.created_at,'ready',public.mobile_order_ready(o.id),'delivery_details',o.delivery_details,'installments',public.mobile_ops_meta(o.notes)->'sale'->'installments',
- 'observations',btrim(regexp_replace(coalesce(o.notes,''),'\s*\[\[LM_ADMIN_META:[A-Za-z0-9+/=]+\]\]\s*$','')),
- 'production',public.mobile_ops_meta(o.notes)->'production','production_items',public.mobile_ops_meta(o.notes)->'productionItems','fulfillment',public.mobile_ops_meta(o.notes)->'fulfillment','payments',public.mobile_payment_summary(o.id),
- 'items',(select coalesce(jsonb_agg(jsonb_build_object('id',i.id,'product_id',i.product_id,'name',i.product_name,'model',i.variant_name,'quantity',i.quantity,'stock',i.fulfilled_from_stock,'supplier_received',nullif(to_jsonb(i)->>'fornecedor_entregue_at','') is not null,'photo',coalesce((select v.photo_url from public.product_variants v where v.product_id=i.product_id and v.name=i.variant_name and v.photo_url is not null order by v.id limit 1),p.photo_url)) order by i.id),'[]') from public.order_items i left join public.products p on p.id=i.product_id where i.order_id=o.id)) data
- from public.orders o where o.status<>'cancelado' and (o.status<>'concluido' or o.id in(select id from public.orders where status='concluido' order by created_at desc limit 200)) order by o.created_at desc
- )x;return result;
-end $function$;
+-- A lista de pedidos do app (parcelas, desconto e preço de cada item) vem de Instalar_Resumo_Venda.sql.
