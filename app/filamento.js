@@ -112,10 +112,11 @@
     const rollCards = Fil.rolls.map(r => {
       const need = needs[r.id] || 0, short = need > r.stock;
       return `<article class="card"><div class="card-head"><h3>${E(r.name)}</h3><span class="badge ${short ? 'warn' : 'good'}">${short ? 'Comprar' : 'OK'}</span></div>
+        <p class="muted">${E(rollDetails(r))}</p>
         <div class="row"><span>Saldo</span><strong>${grams(r.stock)}</strong></div>
         <div class="row"><span>Pedidos abertos pedem</span><strong>${grams(need)}</strong></div>
         ${short ? `<p class="error">Faltam ${grams(need - r.stock)} · ${Math.ceil((need - r.stock) / r.pack)} rolo(s) de ${grams(r.pack)}</p>` : ''}
-        <div class="actions"><button data-fil-add="${E(r.id)}">Entrou rolo novo (+${grams(r.pack)})</button><button data-fil-set="${E(r.id)}">Ajustar saldo</button></div></article>`;
+        <div class="actions"><button data-fil-add="${E(r.id)}">Entrou rolo novo (+${grams(r.pack)})</button><button data-fil-set="${E(r.id)}">Ajustar saldo</button><button data-fil-roll-edit="${E(r.id)}">Editar</button><button class="danger" data-fil-roll-del="${E(r.id)}">Excluir</button></div></article>`;
     }).join('') || '<p class="empty">Nenhum filamento cadastrado.</p>';
     const simOptions = rows.filter(([, k]) => filled(Fil.profiles[k])).map(([l, k]) => `<option value="${E(k)}">${E(l)}</option>`).join('');
     $('view').innerHTML = (sales ? heading('Loja', 'Prazo de produção', 'Quanto tempo leva e quanto filamento gasta, para combinar o prazo com o cliente.') : heading('Produção', 'Filamento', 'Fichas das peças, saldo dos rolos e estimativas.')) + `<div id="fil-root">
@@ -123,8 +124,7 @@
         <label>Quantidade<input id="fil-sim-qty" type="number" min="1" step="1" value="50"></label><div id="fil-sim-out" aria-live="polite"></div>` : `<p class="muted">${sales ? 'Ainda não há peça com ficha. Peça ao Bob para cadastrar.' : 'Cadastre a ficha de uma peça abaixo para simular.'}</p>`}</section>${sales ? '' : `
       ${sales ? '' : `<section class="card"><h2>Horas de impressão por dia</h2><p class="hint">Somando Aurora e Luz. Usado para prever quando cada pedido fica pronto.</p><form id="fil-hours"><label>Horas por dia<input name="h" inputmode="decimal" value="${Fil.hours()}" required></label><p id="fil-hours-error" class="error" role="alert"></p><button class="primary" type="submit">Salvar</button></form></section>`}
       <h2>Rolos</h2><div class="cards">${rollCards}</div>
-      <details class="card"><summary>Cadastrar filamento</summary><form id="fil-new"><label>Tipo e cor<input name="name" maxlength="80" placeholder="Ex.: PLA Preto" required></label>
-        <label>Preço do rolo (R$)<input name="price" inputmode="decimal" required></label><label>Peso do rolo (g)<input name="pack" inputmode="decimal" value="1000" required></label>
+      <details class="card"><summary>Cadastrar filamento</summary><form id="fil-new">${rollFields()}
         <label>Saldo inicial (g)<input name="stock" inputmode="decimal" value="1000" required></label><p id="fil-new-error" class="error" role="alert"></p><button class="primary" type="submit">Cadastrar</button></form></details>
       <details class="card"><summary>Fichas das peças (${rows.length})</summary>${rows.map(([label, key], n) => {const p = Fil.profiles[key];
         return `<div class="row"><span>${E(label)}<small class="hint"> ${filled(p) ? E(dur(p.minutes) + ' · ' + p.filaments.map(f => grams(f.gramsPerUnit) + ' ' + (roll(f.materialId)?.name || '?')).join(' + ')) + ' por un.' : 'sem ficha'}</small></span><button data-fil-edit="${n}">Editar</button></div>`;}).join('')}</details>`}</div>` + info();
@@ -151,6 +151,8 @@
         act(b, async () => {await rpc('mobile_filament_stock', {p_items: [{id: set, grams: g}], p_set: true}); await Fil.load(); draw(); toast('Saldo atualizado.');});
       }
       if (edit !== undefined) editProfile(rows[edit][1], rows[edit][0]);
+      if (b.dataset.filRollEdit) editRoll(roll(b.dataset.filRollEdit));
+      if (b.dataset.filRollDel) deleteRoll(roll(b.dataset.filRollDel), openNeeds()[b.dataset.filRollDel] || 0);
     };
     if (!sales) $('fil-hours').onsubmit = e => {
       e.preventDefault();
@@ -162,8 +164,39 @@
       e.preventDefault();
       const f = new FormData(e.target), price = num(f.get('price')), pack = num(f.get('pack')), stock = num(f.get('stock'));
       if (!(price >= 0 && pack > 0 && stock >= 0)) {$('fil-new-error').textContent = 'Confira preço, peso e saldo.'; return;}
-      act(e.submitter, async () => {await rpc('mobile_add_filament', {p_name: f.get('name'), p_price: price, p_package: pack, p_stock: stock}); await Fil.load(); draw(); toast('Filamento cadastrado.');}, 'fil-new-error');
+      act(e.submitter, async () => {await rpc('mobile_save_filament', {p_id: null, p_brand: f.get('brand'), p_material: f.get('material'), p_color: f.get('color'), p_price: price, p_package: pack, p_stock: stock}); await Fil.load(); draw(); toast('Filamento cadastrado.');}, 'fil-new-error');
     };
+  }
+
+  // Marca, material e cor: usa o que foi cadastrado e, nos rolos antigos, tenta ler do nome ("PLA Basic · SOLEYIN").
+  const rollInfo = r => ({brand: r.brand || String(r.name || '').split(' · ')[1] || '', material: r.material || (/^(PLA|PETG)\b/i.exec(r.name || '')?.[1] || 'PLA').toUpperCase(), color: r.color || ''});
+  const rollDetails = r => {const i = rollInfo(r); return [i.brand || 'marca não informada', i.material, i.color || 'cor não informada', 'rolo de ' + grams(r.pack)].join(' · ');};
+  const rollFields = (r = {}) => {const i = rollInfo(r), brands = [...new Set(Fil.rolls.map(x => rollInfo(x).brand).filter(Boolean))];
+    return `<datalist id="fil-brands">${brands.map(b => `<option value="${E(b)}">`).join('')}</datalist>
+      <label>Marca<input name="brand" list="fil-brands" maxlength="60" placeholder="Ex.: Bambu Lab, Soleyin" value="${E(i.brand)}" required></label>
+      <label>Material<select name="material"><option value="PLA" ${i.material === 'PLA' ? 'selected' : ''}>PLA</option><option value="PETG" ${i.material === 'PETG' ? 'selected' : ''}>PETG</option></select></label>
+      <label>Cor<input name="color" maxlength="40" placeholder="Ex.: Preto, Azul royal" value="${E(i.color)}" required></label>
+      <label>Peso do rolo (g)<input name="pack" inputmode="decimal" value="${E(String(r.pack || 1000).replace('.', ','))}" required></label>
+      <label>Preço do rolo (R$)<input name="price" inputmode="decimal" value="${r.price != null ? E(String(r.price).replace('.', ',')) : ''}" required></label>`;};
+
+  function editRoll(r) {
+    modal('Editar filamento', `<form id="fr-form">${rollFields(r)}<p class="hint">O saldo não muda aqui. Use "Entrou rolo novo" ou "Ajustar saldo".</p><p id="fr-error" class="error" role="alert"></p>
+      <div class="actions"><button class="primary">Salvar alterações</button><button type="button" data-close>Voltar</button></div></form>`);
+    $('fr-form').onsubmit = e => {
+      e.preventDefault();
+      const f = new FormData(e.target), price = num(f.get('price')), pack = num(f.get('pack'));
+      if (!(price >= 0 && pack > 0)) {$('fr-error').textContent = 'Confira preço e peso.'; return;}
+      act(e.submitter, async () => {await rpc('mobile_save_filament', {p_id: r.id, p_brand: f.get('brand'), p_material: f.get('material'), p_color: f.get('color'), p_price: price, p_package: pack}); $('modal').close(); await Fil.load(); draw(); toast('Filamento atualizado.');}, 'fr-error');
+    };
+  }
+
+  function deleteRoll(r, need) {
+    const used = Object.values(Fil.profiles).filter(p => filled(p) && p.filaments.some(f => f.materialId === r.id)).length;
+    modal('Excluir filamento', `<p><strong>${E(r.name)}</strong> · saldo ${grams(r.stock)}</p><p>O filamento sai da lista.</p>
+      ${used ? `<p class="error">${used === 1 ? '1 ficha de peça usa' : used + ' fichas de peça usam'} este filamento e vão mostrar "filamento removido" até você trocar.</p>` : ''}${need > 0 ? `<p class="error">Os pedidos abertos pedem ${grams(need)} dele.</p>` : ''}
+      <p class="hint">O cadastro fica guardado no banco, só deixa de aparecer no app.</p><p id="fd-error" class="error" role="alert"></p>
+      <div class="actions"><button class="danger" id="fd-ok">Excluir</button><button type="button" data-close>Voltar</button></div>`);
+    $('fd-ok').onclick = e => act(e.currentTarget, async () => {await rpc('mobile_delete_filament', {p_id: r.id}); $('modal').close(); await Fil.load(); draw(); toast('Filamento excluído.');}, 'fd-error');
   }
 
   function editProfile(key, label, qty = 0) {
