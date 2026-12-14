@@ -7,7 +7,17 @@ const X = globalThis.OrderExtras;
 const o = {id: 'a', number: 99, name: 'Ingrid Souza', phone: '(84) 99999-1234', total: 120, ready: true, status: 'em_andamento', payment_method: 'pix', items: []};
 assert.match(X.link(o, 'oi'), /^https:\/\/wa\.me\/5584999991234\?text=oi$/);
 assert.match(decodeURIComponent(X.charge(o)), /Oi, Ingrid! .*pedido 99 está pronto e falta R\$ 120,00/);
+globalThis.orders = [{id: 'n', number: 5, name: 'Ana', status: 'novo', created_at: new Date(Date.now() - 3 * 864e5).toISOString(), total: 10}, {id: 'm', number: 6, name: 'Bia', status: 'novo', created_at: new Date().toISOString(), total: 10}, {id: 'k', number: 7, name: 'Cris', status: 'em_andamento', created_at: new Date(Date.now() - 9 * 864e5).toISOString(), total: 10}];
+const st = X.stalled();
+assert.ok(st.includes('Pedido 5') && !st.includes('Pedido 6') && !st.includes('Pedido 7'));  // só novo e parado há mais de 2 dias
+globalThis.orders = []; assert.equal(X.stalled(), '');
 assert.match(X.ready({...o, delivery_details: {method: 'pickup'}}), /retirar quando quiser/);
+// Pix: a chave só entra em pedido pago no Pix
+X.pix = 'chave@loja.com';
+assert.match(X.charge(o), /Chave Pix: chave@loja\.com/);
+assert.ok(!X.charge({...o, payment_method: 'cartao'}).includes('chave@loja.com'));
+assert.match(X.charge({...o, payment_method: 'cartao'}), /Qual forma de pagamento/);
+X.pix = ''; assert.match(X.charge(o), /Posso te passar o Pix\?/);          // sem chave cadastrada: pergunta
 const b = X.buttons(o);
 assert.ok(b.includes('Avisar: pedido pronto') && b.includes('Cobrar saldo') && b.includes('data-repeat-order'));
 assert.ok(!X.buttons({...o, phone: ''}).includes('wa.me'));                    // sem telefone: sem WhatsApp

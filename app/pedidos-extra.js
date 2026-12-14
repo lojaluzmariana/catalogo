@@ -5,7 +5,24 @@
   const phone = o => {const d = String(o.phone || '').replace(/\D/g, ''); return d ? (d.length <= 11 ? '55' : '') + d : '';};
   const first = o => String(o.name || '').trim().split(/\s+/)[0] || 'tudo bem';
   X.link = (o, text) => 'https://wa.me/' + phone(o) + '?text=' + encodeURIComponent(text);
-  X.charge = o => `Oi, ${first(o)}! Aqui é da Luz Mariana. Seu pedido ${o.number} ${o.ready ? 'está pronto' : 'está em andamento'} e falta ${money(MobileFeatures.balance(o).remaining)} para quitar. Posso te passar o Pix?`;
+  // Chave Pix da loja (guardada no Supabase pelo Bob). Entra na cobrança só quando o pedido é no Pix.
+  X.pix = '';
+  X.load = async () => {X.pix = (await rpc('mobile_pix_key')) || '';};
+  X.charge = o => `Oi, ${first(o)}! Aqui é da Luz Mariana. Seu pedido ${o.number} ${o.ready ? 'está pronto' : 'está em andamento'} e falta ${money(MobileFeatures.balance(o).remaining)} para quitar.`
+    + (o.payment_method === 'pix' ? (X.pix ? ` Chave Pix: ${X.pix}. Me avisa quando fizer, por favor!` : ' Posso te passar o Pix?') : ' Qual forma de pagamento fica melhor para você?');
+  X.pixBox = () => `<details class="card" id="pix-box"><summary>Chave Pix da loja</summary><form id="pix-form"><p class="hint">Entra na mensagem de cobrança só dos pedidos pagos no Pix. Deixe vazio para tirar.</p><label>Chave Pix<input name="pix" maxlength="140" autocomplete="off" value="${E(X.pix)}"></label><p id="pix-error" class="error" role="alert"></p><button class="primary" type="submit">Salvar chave</button></form></details>`;
+  document.addEventListener('submit', e => {
+    if (e.target.id !== 'pix-form') return;
+    e.preventDefault();
+    const v = String(new FormData(e.target).get('pix') || '').trim();
+    act(e.submitter, async () => {await rpc('mobile_set_pix_key', {p_key: v}); X.pix = v; toast(v ? 'Chave Pix salva.' : 'Chave Pix removida.');}, 'pix-error');
+  });
+
+  // 2) Pedidos novos há mais de 2 dias sem andamento, no Hoje.
+  X.stalled = () => {
+    const now = Date.now(), list = orders.filter(o => o.status === 'novo' && now - new Date(o.created_at).getTime() > 2 * 864e5).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    return list.length ? `<section class="card today-notice"><h2>Pedidos parados</h2><p class="hint">Novos há mais de 2 dias, ainda sem andamento.</p>${list.slice(0, 5).map(o => `<article class="today-line"><div><strong>Pedido ${E(o.number)} · ${E(o.name)}</strong><small>Há ${Math.floor((now - new Date(o.created_at)) / 864e5)} dias · ${money(o.total)}</small></div><button data-order="${E(o.id)}">Abrir pedido</button></article>`).join('')}${list.length > 5 ? `<p class="hint">e mais ${list.length - 5}. Veja em Pedidos → Novos.</p>` : ''}</section>` : '';
+  };
   X.ready = o => {const m = o.delivery_details?.method; return `Oi, ${first(o)}! Seu pedido ${o.number} ficou pronto! ${m === 'pickup' ? 'Pode retirar quando quiser.' : m === 'delivery' ? 'Vamos combinar a entrega.' : 'Vamos combinar a retirada ou a entrega?'} Luz Mariana`;};
   const wa = (o, text, label, cls = '') => `<a ${cls ? `class="${cls}" ` : ''}href="${E(X.link(o, text))}" target="_blank" rel="noopener">${label}</a>`;
 

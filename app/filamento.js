@@ -171,7 +171,11 @@
     const opts = sel => '<option value="">Sem filamento</option>' + Fil.rolls.map(r => `<option value="${E(r.id)}" ${r.id === sel ? 'selected' : ''}>${E(r.name)}</option>`).join('');
     const slots = [0, 1, 2, 3].map(n => {const f = p.filaments[n] || {}; return `<div class="row"><select name="m${n}" aria-label="Filamento ${n + 1}">${opts(f.materialId)}</select>
       <input name="g${n}" inputmode="decimal" placeholder="g por unidade" aria-label="Gramas por unidade do filamento ${n + 1}" value="${f.gramsPerUnit || ''}"></div>`;}).join('');
-    modal('Ficha · ' + label, `<form id="fil-profile"><label>Minutos de impressão por unidade<input name="min" inputmode="decimal" value="${p.minutes || ''}" placeholder="Ex.: 2" required></label>
+    // "Copiar de outra peça": preenche minutos e filamentos com os de uma ficha pronta; o Bob só ajusta os números.
+    const names = new Map(profileRows().map(([l, k]) => [k, l]));
+    for (const o of orders) for (const i of o.items) if (!names.has(Fil.key(i))) names.set(Fil.key(i), i.name + (i.model ? ' · ' + i.model : ''));
+    const copyFrom = [...names].filter(([k]) => k !== key && filled(Fil.profiles[k])).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+    modal('Ficha · ' + label, `<form id="fil-profile">${copyFrom.length ? `<label>Copiar de outra peça<select id="fil-copy"><option value="">Escolher…</option>${copyFrom.map(([k, l]) => `<option value="${E(k)}">${E(l)}</option>`).join('')}</select></label>` : ''}<label>Minutos de impressão por unidade<input name="min" inputmode="decimal" value="${p.minutes || ''}" placeholder="Ex.: 2" required></label>
       <p class="hint">Filamentos usados em cada unidade (até 4 cores) e as gramas de cada um.</p>${slots}<p id="fil-prev" class="hint" aria-live="polite"></p><p id="fil-error" class="error" role="alert"></p><button class="primary" type="submit">Salvar ficha</button></form>`);
     // Com a quantidade do pedido à mão, mostra o total enquanto o Bob preenche.
     const preview = () => {
@@ -180,6 +184,12 @@
       $('fil-prev').textContent = qty > 0 && min >= 0 && f.get('min') !== '' ? `Para ${qty} un.: ${dur(min * qty)}${by.map(([id, g]) => ' · ' + grams(g * qty) + ' ' + (roll(id)?.name || '')).join('')}` : '';
     };
     if (qty > 0) {$('fil-profile').oninput = preview; preview();}
+    $('fil-copy')?.addEventListener('change', e => {
+      const s = Fil.profiles[e.target.value], f = $('fil-profile'); if (!s) return;
+      f.elements.min.value = s.minutes || '';
+      for (let n = 0; n < 4; n++) {const x = s.filaments[n]; f.elements['m' + n].value = x ? x.materialId : ''; f.elements['g' + n].value = x ? x.gramsPerUnit : '';}
+      f.dispatchEvent(new Event('input', {bubbles: true}));
+    });
     $('fil-profile').onsubmit = e => {
       e.preventDefault();
       const f = new FormData(e.target), minutes = num(f.get('min')), filaments = [];
