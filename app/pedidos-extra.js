@@ -82,6 +82,12 @@
   X.sortProduction = list => list.sort(X.sort === 'data' ? byDate : (a, b) => byDeadline(a, b) || byDate(a, b));
   X.sortTabs = () => `<div class="phase-tabs" aria-label="Ordem da fila"><a href="#producao" data-prod-sort="prazo" class="${X.sort === 'prazo' ? 'active' : ''}">Por prazo</a><a href="#producao" data-prod-sort="data" class="${X.sort === 'data' ? 'active' : ''}">Mais antigos primeiro</a></div>`;
 
+  // Botão flutuante "+ Nova venda", nas telas Hoje e Pedidos (equipe).
+  const fab = document.createElement('button');
+  fab.id = 'fab-new'; fab.className = 'primary fab'; fab.type = 'button'; fab.hidden = true; fab.textContent = '+ Nova venda'; fab.setAttribute('data-new-order', '');
+  document.body.appendChild(fab);
+  X.fab = () => {const on = !!role && role.role === 'staff' && (route === 'hoje' || route === 'inicio'); fab.hidden = !on; document.body.classList.toggle('has-fab', on);};
+
   // Lançar pedido (venda manual). Precisa de Instalar_Lancar_Pedido.sql no Supabase.
   const row = n => `<div class="card np-row"><label>Peça<input name="n${n}" list="np-names" placeholder="Ex.: Chaveiro" ${n === 0 ? 'required' : ''}></label><label>Quantidade<input name="q${n}" type="number" min="1" step="1" inputmode="numeric" value="1"></label><label>Preço unitário (R$)<input name="p${n}" inputmode="decimal" placeholder="0,00"></label></div>`;
   // Preços sugeridos: Pix do catálogo e dos cálculos salvos. Só entram preços já definidos (o automático por custo fica na calculadora).

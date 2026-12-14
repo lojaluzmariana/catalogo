@@ -1,6 +1,6 @@
 // Rodar: node tests/pedidos-extra.test.js
 const assert = require('assert/strict');
-Object.assign(globalThis, {localStorage: {getItem: () => null, setItem() {}}, window: globalThis, document: {addEventListener() {}}, E: s => String(s), money: n => 'R$ ' + Number(n).toFixed(2).replace('.', ','),
+Object.assign(globalThis, {localStorage: {getItem: () => null, setItem() {}}, window: globalThis, document: {addEventListener() {}, createElement: () => ({setAttribute() {}}), body: {appendChild() {}, classList: {toggle() {}}}}, E: s => String(s), money: n => 'R$ ' + Number(n).toFixed(2).replace('.', ','),
   MobileFeatures: {balance: o => ({remaining: o.total - (o.paid || 0)}), done: (o, i) => i.done || 0}, role: {area: 'completo'}});
 require('../app/pedidos-extra.js');
 const X = globalThis.OrderExtras;
