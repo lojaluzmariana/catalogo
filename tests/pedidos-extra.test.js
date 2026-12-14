@@ -65,4 +65,22 @@ assert.equal(X.unit(70, 'brinde'), 0);
 assert.equal(X.unit(10, 'credito', 0.08), 10.8);                           // acréscimo configurado na calculadora
 for (const p of [10.47, 73.5, 4.73, 17]) assert.equal(X.unit(X.toBase(p, 'credito'), 'credito'), p);   // digitou no crédito: volta igual
 assert.equal(X.toBase(50, 'pix'), 50);
+// Catálogo: cada sugestão leva produto, modelo e a chave da ficha de filamento (id::modelo)
+const CK = X.priceList([{id: 'p9', name: 'Terço', promo_price: 30, product_variants: [{name: ' Azul ', promo_manual_price: 35}]}, {id: 'p8', name: 'Quadro', promo_price: 50, product_variants: []}], []);
+assert.deepEqual([CK[0].pid, CK[0].pname, CK[0].variant, CK[0].key], ['p8', 'Quadro', '', 'p8::']);
+assert.deepEqual([CK[1].pid, CK[1].pname, CK[1].variant, CK[1].key], ['p9', 'Terço', ' Azul ', 'p9::Azul']);
+// Cliente conhecido: sem repetir nome, por nome ou telefone
+const CL = X.customers([{name: 'Ingrid Souza', phone: '(84) 99999-1234'}, {name: 'ingrid souza', phone: ''}, {name: 'Maria Lima', phone: '84988887777'}, {name: '', phone: '1'}]);
+assert.equal(CL.length, 2);
+assert.deepEqual(X.matchCustomer(CL, 'ingr').map(c => c.name), ['Ingrid Souza']);
+assert.deepEqual(X.matchCustomer(CL, '8888').map(c => c.name), ['Maria Lima']);        // por telefone
+assert.deepEqual(X.matchCustomer(CL, 'i'), []);                                         // muito curto
+// Frete (R$ 5 até 5 km, +R$ 1 por km) e desconto (R$ ou %, nunca acima do valor dos produtos)
+assert.equal(X.freight(3), 5); assert.equal(X.freight(5), 5); assert.equal(X.freight(8), 8); assert.equal(X.freight(8.5), 8.5);
+assert.equal(X.freight(-1), null); assert.equal(X.freight(NaN), null); assert.equal(X.freight(5000), null);
+assert.equal(X.discount(100, 'rs', 11), 11); assert.equal(X.discount(100, 'pct', 10), 10); assert.equal(X.discount(47.3, 'pct', 10), 4.73);
+assert.equal(X.discount(50, 'rs', 80), 50); assert.equal(X.discount(50, 'rs', NaN), 0); assert.equal(X.discount(50, 'rs', -5), 0);
+// Cobrança no crédito mostra as parcelas
+assert.match(X.charge({...o, payment_method: 'credito', installments: 3}), /No crédito, fica em 3x de R\$ 40,00\./);
+assert.match(X.charge({...o, payment_method: 'credito'}), /No crédito, fica em 1x de R\$ 120,00\./);
 console.log('pedidos-extra ok');

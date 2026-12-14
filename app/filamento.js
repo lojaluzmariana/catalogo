@@ -47,6 +47,9 @@
     for (const x of q) {acc += Fil.order(x).min; if (x.id === o.id) break;}
     return acc ? {date: readyOn(acc), late: !!o.deadline && dayKey(readyOn(acc)) > String(o.deadline).slice(0, 10)} : null;
   };
+  // Previsão para um pedido novo de jobMin minutos: entra no fim da fila atual.
+  Fil.readyAfter = jobMin => {const q = Fil.queueMin(), d = readyOn(q + jobMin); return {iso: dayKey(d), text: dayText(d), queue: q, unknown: openOrders().reduce((a, o) => a + Fil.order(o).missing, 0)};};
+  Fil.dur = m => dur(m);
   Fil.readyText = jobMin => {
     const q = Fil.queueMin(), unknown = openOrders().reduce((s, o) => s + Fil.order(o).missing, 0);
     return `<p><strong>Pronto em:</strong> ${dayText(readyOn(q + jobMin))}<small class="hint"> · fila atual ${dur(q)} + este pedido ${dur(jobMin)} · ${Fil.hours()} h de impressão por dia${unknown ? ' · há peças na fila sem ficha, o prazo pode ser maior' : ''}</small></p>`;

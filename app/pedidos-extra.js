@@ -9,7 +9,9 @@
   X.pix = '';
   X.load = async () => {X.pix = (await rpc('mobile_pix_key')) || '';};
   X.charge = o => `Oi, ${first(o)}! Aqui é da Luz Mariana. Seu pedido ${o.number} ${o.ready ? 'está pronto' : 'está em andamento'} e falta ${money(MobileFeatures.balance(o).remaining)} para quitar.`
-    + (o.payment_method === 'pix' ? (X.pix ? ` Chave Pix: ${X.pix}. Me avisa quando fizer, por favor!` : ' Posso te passar o Pix?') : ' Qual forma de pagamento fica melhor para você?');
+    + (o.payment_method === 'pix' ? (X.pix ? ` Chave Pix: ${X.pix}. Me avisa quando fizer, por favor!` : ' Posso te passar o Pix?')
+    : o.payment_method === 'credito' ? ` No crédito, fica em ${Number(o.installments) || 1}x de ${money(MobileFeatures.balance(o).remaining / (Number(o.installments) || 1))}.`
+    : ' Qual forma de pagamento fica melhor para você?');
   X.pixBox = () => `<details class="card" id="pix-box"><summary>Chave Pix da loja</summary><form id="pix-form"><p class="hint">Entra na mensagem de cobrança só dos pedidos pagos no Pix. Deixe vazio para tirar.</p><label>Chave Pix<input name="pix" maxlength="140" autocomplete="off" value="${E(X.pix)}"></label><p id="pix-error" class="error" role="alert"></p><button class="primary" type="submit">Salvar chave</button></form></details>`;
   document.addEventListener('submit', e => {
     if (e.target.id !== 'pix-form') return;
@@ -97,10 +99,10 @@
   const pixOf = t => pos(t.promo_manual_price) ? Number(t.promo_manual_price) : pos(t.promo_price) ? Number(t.promo_price) : pos(t.credit_price) ? r2(Number(t.credit_price) / 1.05) : null;
   const own = v => !!v && [v.promo_manual_price, v.promo_price, v.credit_price, v.cost].some(pos);
   X.priceList = (products, history) => {
-    const out = new Map(), add = (name, price, origin, photo = null) => {const k = String(name || '').trim().toLowerCase(); if (k && !out.has(k)) out.set(k, {name: String(name).trim(), price, origin, photo});};
+    const out = new Map(), add = (name, price, origin, photo = null, ref = {}) => {const k = String(name || '').trim().toLowerCase(); if (k && !out.has(k)) out.set(k, {name: String(name).trim(), price, origin, photo, ...ref});};
     for (const p of products || []) {
       const vs = [...(p.product_variants || [])].sort((a, b) => (a.sort_order ?? 999) - (b.sort_order ?? 999));
-      if (vs.length) vs.forEach(v => add(p.name + (v.name ? ' · ' + v.name : ''), pixOf(own(v) ? v : p), 'Catálogo', v.photo_url || p.photo_url)); else add(p.name, pixOf(p), 'Catálogo', p.photo_url);
+      if (vs.length) vs.forEach(v => add(p.name + (v.name ? ' · ' + v.name : ''), pixOf(own(v) ? v : p), 'Catálogo', v.photo_url || p.photo_url, {pid: p.id, pname: p.name, variant: v.name || '', key: p.id + '::' + String(v.name || '').trim()})); else add(p.name, pixOf(p), 'Catálogo', p.photo_url, {pid: p.id, pname: p.name, variant: '', key: p.id + '::'});
     }
     for (const h of history || []) {
       const r = h.results || {}, u = pos(r.unitPrice) ? Number(r.unitPrice) : null;
@@ -110,7 +112,7 @@
   };
   let priceCache = null;
   const prices = () => priceCache || (priceCache = Promise.all([
-    db.from('products').select('name,photo_url,promo_manual_price,promo_price,credit_price,product_variants(name,photo_url,sort_order,promo_manual_price,promo_price,credit_price,cost)').eq('active', true),
+    db.from('products').select('id,name,photo_url,promo_manual_price,promo_price,credit_price,product_variants(name,photo_url,sort_order,promo_manual_price,promo_price,credit_price,cost)').eq('active', true),
     db.from('calculadora_3d_historico').select('project,results').order('updated_at', {ascending: false})
   ]).then(([a, b]) => X.priceList(a.data, b.data)).catch(() => (priceCache = null, [])));
   const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -124,39 +126,67 @@
   const brl = n => Number(n).toFixed(2).replace('.', ',');
   const names = () => [...new Set(orders.flatMap(o => o.items.map(i => i.name)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const dec = v => Number(String(v || '').replace(/\./g, '').replace(',', '.'));
+  // Clientes dos pedidos anteriores (mais recente primeiro, sem repetir o nome).
+  X.customers = list => {const seen = new Set(); return list.filter(o => o.name && !seen.has(norm(o.name)) && seen.add(norm(o.name))).map(o => ({name: o.name, phone: o.phone || ''}));};
+  X.matchCustomer = (list, q, max = 4) => {const k = norm(q), d = String(q).replace(/\D/g, ''); return k.length < 2 && d.length < 3 ? [] : list.filter(c => norm(c.name).includes(k) || (d.length >= 3 && c.phone.replace(/\D/g, '').includes(d))).slice(0, max);};
+  // Frete da entrega: mesma regra do orçamento (R$ 5 até 5 km, mais R$ 1 por km acima disso).
+  X.freight = km => Number.isFinite(km) && km >= 0 && km <= 1000 ? r2(5 + Math.max(0, km - 5)) : null;
+  X.discount = (sub, type, value) => {const v = Number.isFinite(value) && value > 0 ? value : 0; return type === 'pct' ? Math.min(sub, Math.round(sub * 100 * v / 100) / 100) : Math.min(sub, r2(v));};
+
   function newOrder() {
     let rows = 1;
-    modal('Lançar pedido', `<form id="np-form"><p class="hint">Digite o nome do produto e escolha na lista. O preço já vem preenchido e muda com a forma de pagamento: Pix, dinheiro e débito usam o preço Pix, crédito (até 3x) tem acréscimo e brinde não cobra. Você pode alterar o preço.</p>
-      <label>Nome do cliente<input name="name" required></label>
+    modal('Nova venda', `<form id="np-form"><p class="hint">Digite o nome do produto e escolha na lista. O preço já vem preenchido e muda com a forma de pagamento: Pix, dinheiro e débito usam o preço Pix, crédito (até 3x) tem acréscimo e brinde não cobra. Você pode alterar o preço.</p>
+      <div class="np-field"><label>Nome do cliente<input name="name" autocomplete="off" required></label><div class="np-sugg" id="ncs" role="listbox" hidden></div></div>
       <label>WhatsApp<input name="phone" inputmode="tel" placeholder="(84) 99999-9999"></label>
       <label>Forma de pagamento<select name="pay"><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option><option value="debito">Débito</option><option value="credito">Crédito</option><option value="brinde">Brinde</option></select></label>
-      <label>Prazo de entrega<input name="deadline" type="date"></label>
+      <label id="np-inst-l" hidden>Parcelas no crédito<select name="inst"><option value="1">1x</option><option value="2">2x</option><option value="3">3x</option></select></label>
+      <label>Prazo de entrega<input name="deadline" type="date"></label><div id="np-prazo" class="np-prev" hidden></div>
       <div id="np-rows">${row(0)}</div><button type="button" id="np-add">+ Outro produto</button>
+      <div class="np-two"><label>Desconto<input name="disc" inputmode="decimal" placeholder="0,00"></label><label>Tipo<select name="dtype"><option value="rs">R$</option><option value="pct">%</option></select></label></div>
+      <label>Entrega<select name="dm"><option value="pickup">Retirada na loja</option><option value="delivery">Entrega</option></select></label>
+      <div id="np-del" hidden><label>Distância (km)<input name="km" inputmode="decimal"></label><label>Endereço<input name="addr" placeholder="Rua, número"></label><label>Bairro ou região<input name="region"></label><label>Referência (opcional)<input name="ref"></label><p id="np-fee" class="hint"></p></div>
       <label>Observações<textarea name="notes" rows="2"></textarea></label>
-      <p id="np-total" class="np-total">Total: ${money(0)}</p><p id="np-compare" class="muted" hidden></p>
+      <p id="np-total" class="np-total">Total: ${money(0)}</p><p id="np-detail" class="muted" hidden></p><p id="np-compare" class="muted" hidden></p>
       <p id="np-error" class="error" role="alert"></p><div class="actions"><button class="primary">Lançar pedido</button><button type="button" data-close>Voltar</button></div></form>`);
-    const f = $('np-form'), method = () => f.elements.pay.value, base = {}, sur = X.surcharge();
+    const f = $('np-form'), method = () => f.elements.pay.value, base = {}, chosen = {}, sur = X.surcharge();
     const items = () => Array.from({length: rows}, (_, n) => ({n, name: String(f.elements['n' + n].value).trim(), quantity: Number(f.elements['q' + n].value), price: dec(f.elements['p' + n].value)})).filter(i => i.name);
-    const label = {pix: 'Pix', dinheiro: 'Dinheiro', debito: 'Débito', credito: 'Crédito até 3x', brinde: 'Brinde'};
+    const label = {pix: 'Pix', dinheiro: 'Dinheiro', debito: 'Débito', credito: 'Crédito', brinde: 'Brinde'};
+    const fee = () => f.elements.dm.value === 'delivery' ? X.freight(dec(f.elements.km.value)) || 0 : 0;
+    const disc = sub => X.discount(sub, f.elements.dtype.value, dec(f.elements.disc.value));
     const total = () => {
-      const it = items(), sel = it.reduce((t, i) => t + (i.quantity || 0) * (i.price || 0), 0);
-      $('np-total').textContent = method() === 'brinde' ? 'Total: ' + money(0) + ' (brinde, sem cobrança)' : 'Total (' + label[method()] + '): ' + money(sel);
+      const it = items(), sel = it.reduce((t, i) => t + (i.quantity || 0) * (i.price || 0), 0), m = method(), d = m === 'brinde' ? 0 : disc(sel), fr = m === 'brinde' ? 0 : fee();
+      const parts = [], n = Number(f.elements.inst.value);
+      $('np-total').textContent = m === 'brinde' ? 'Total: ' + money(0) + ' (brinde, sem cobrança)' : 'Total (' + label[m] + '): ' + money(sel - d + fr);
+      if (m !== 'brinde') {if (d) parts.push('Produtos ' + money(sel) + ' · Desconto −' + money(d)); if (fr) parts.push('Frete +' + money(fr)); if (m === 'credito' && n > 1) parts.push(n + 'x de ' + money((sel - d + fr) / n));}
+      $('np-detail').hidden = !parts.length; $('np-detail').textContent = parts.join(' · ');
       const known = it.filter(i => base[i.n] != null && i.quantity > 0), c = $('np-compare');
-      c.hidden = !known.length || method() === 'brinde';
-      if (!c.hidden) {const pix = known.reduce((t, i) => t + i.quantity * X.unit(base[i.n], 'pix'), 0), cr = known.reduce((t, i) => t + i.quantity * X.unit(base[i.n], 'credito', sur), 0);
-        c.textContent = 'Pix, dinheiro ou débito: ' + money(pix) + ' · Crédito até 3x (+' + Math.round(sur * 1000) / 10 + '%): ' + money(cr);}
+      c.hidden = !known.length || m === 'brinde';
+      if (!c.hidden) {const tot = k => {const s2 = known.reduce((t, i) => t + i.quantity * X.unit(base[i.n], k, sur), 0); return s2 - disc(s2) + fr;};
+        c.textContent = 'Pix, dinheiro ou débito: ' + money(tot('pix')) + ' · Crédito até 3x (+' + Math.round(sur * 1000) / 10 + '%): ' + money(tot('credito'));}
+      prazo();
     };
-    const setPrice = n => {const el = f.elements['p' + n]; if (!el) return; el.readOnly = method() === 'brinde'; if (base[n] != null || method() === 'brinde') el.value = el.dataset.auto = brl(X.unit(base[n] ?? 0, method(), sur));};
-    const refresh = () => {for (let n = 0; n < rows; n++) setPrice(n); total();};
+    // Previsão: este pedido entra no fim da fila de produção, só com produtos que têm ficha de filamento e tempo.
+    const keyOf = i => chosen[i.n]?.key || 'nome:' + i.name + '::';
+    const prazo = () => {
+      const box = $('np-prazo'), it = items();
+      const r = Filament.ready ? Filament.sum(it.map(i => ({key: keyOf(i), qty: i.quantity}))) : {min: 0, missing: 0};
+      box.hidden = !r.min; if (!r.min) return;
+      const a = Filament.readyAfter(r.min), want = f.elements.deadline.value, late = want && want < a.iso;
+      box.innerHTML = `<div><strong>Previsão de ficar pronto: ${E(a.text)}</strong><div class="muted">Fila atual ${E(Filament.dur(a.queue))} + este pedido ${E(Filament.dur(r.min))}${r.missing ? ' · ' + r.missing + (r.missing === 1 ? ' produto sem ficha não entrou' : ' produtos sem ficha não entraram') + ' na conta' : ''}</div>
+        ${late ? '<div class="error">Pode atrasar: o prazo escolhido é antes da previsão.</div>' : ''}${!want || late ? `<button type="button" data-np-date="${E(a.iso)}">Usar ${E(a.text)} como prazo</button>` : ''}</div>`;
+    };
     let pool = names().map(n => ({name: n, price: null, origin: 'Pedido anterior', photo: null})), found = {};
+    const custs = X.customers(orders); let foundC = [];
     prices().then(list => {const have = new Set(list.map(x => x.name.toLowerCase())); pool = list.concat(pool.filter(x => !have.has(x.name.toLowerCase())));});
     const hide = n => {const l = $('ns' + n); if (l) l.hidden = true;};
     const preview = (n, x) => {
       const v = $('nv' + n); if (!v) return;
       v.hidden = !x; v.innerHTML = x ? `${thumb(x)}<div><strong>${E(x.name)}</strong><div class="muted">${E(x.origin)}${x.price ? ' · Pix R$ ' + brl(x.price) + ' · Crédito R$ ' + brl(X.unit(x.price, 'credito', sur)) : ' · sem preço definido'}</div></div>` : '';
     };
+    const setPrice = n => {const el = f.elements['p' + n]; if (!el) return; el.readOnly = method() === 'brinde'; if (base[n] != null || method() === 'brinde') el.value = el.dataset.auto = brl(X.unit(base[n] ?? 0, method(), sur));};
+    const refresh = () => {$('np-inst-l').hidden = method() !== 'credito'; for (let n = 0; n < rows; n++) setPrice(n); total();};
     const pick = (n, x) => {
-      f.elements['n' + n].value = x.name; hide(n); preview(n, x);
+      f.elements['n' + n].value = x.name; chosen[n] = x.key ? x : null; hide(n); preview(n, x);
       const price = f.elements['p' + n];
       if (x.price && (!price.value || price.dataset.auto === price.value)) {base[n] = x.price; setPrice(n);}
       total();
@@ -168,28 +198,57 @@
       l.innerHTML = r.map((x, i) => `<button type="button" class="np-opt" role="option" data-np-pick="${i}" data-np-row="${n}">${thumb(x)}<span class="np-info"><strong>${E(x.name)}</strong><small>${E(x.origin)}</small></span><span class="np-price">${x.price ? 'R$ ' + brl(X.unit(x.price, method(), sur)) : 'sem preço'}</span></button>`).join('');
       if (r.length) l.scrollIntoView({block: 'nearest'});
     };
+    const suggestCust = () => {
+      const l = $('ncs'); foundC = X.matchCustomer(custs, f.elements.name.value);
+      l.hidden = !foundC.length;
+      l.innerHTML = foundC.map((c, i) => `<button type="button" class="np-opt" role="option" data-np-cust="${i}"><span class="np-ph" aria-hidden="true">👤</span><span class="np-info"><strong>${E(c.name)}</strong><small>${E(c.phone || 'sem WhatsApp')}</small></span></button>`).join('');
+      if (foundC.length) l.scrollIntoView({block: 'nearest'});
+    };
     f.addEventListener('mousedown', e => {if (e.target.closest('.np-opt')) e.preventDefault();});  // mantém o foco no campo ao tocar na sugestão
-    f.addEventListener('click', e => {const b = e.target.closest('.np-opt'); if (b) pick(Number(b.dataset.npRow), found[b.dataset.npRow][Number(b.dataset.npPick)]);});
-    f.addEventListener('focusin', e => {const m = /^n(\d+)$/.exec(e.target.name || ''); if (m) {suggest(m[1]); e.target.closest('.np-field').scrollIntoView({block: 'start'});}});
-    f.addEventListener('focusout', e => {const m = /^n(\d+)$/.exec(e.target.name || ''); if (m) setTimeout(() => hide(m[1]), 150);});
+    f.addEventListener('click', e => {
+      const b = e.target.closest('.np-opt'), u = e.target.closest('[data-np-date]');
+      if (u) {f.elements.deadline.value = u.dataset.npDate; total(); return;}
+      if (!b) return;
+      if (b.dataset.npCust !== undefined) {const c = foundC[Number(b.dataset.npCust)]; f.elements.name.value = c.name; if (c.phone) f.elements.phone.value = c.phone; $('ncs').hidden = true; return;}
+      pick(Number(b.dataset.npRow), found[b.dataset.npRow][Number(b.dataset.npPick)]);
+    });
+    f.addEventListener('focusin', e => {
+      const m = /^n(\d+)$/.exec(e.target.name || ''); if (m) {suggest(m[1]); e.target.closest('.np-field').scrollIntoView({block: 'start'});}
+      if (e.target.name === 'name') suggestCust();
+    });
+    f.addEventListener('focusout', e => {const m = /^n(\d+)$/.exec(e.target.name || ''); if (m) setTimeout(() => hide(m[1]), 150); if (e.target.name === 'name') setTimeout(() => {$('ncs').hidden = true;}, 150);});
     f.addEventListener('change', e => {   // nome digitado igual a um produto conhecido: usa o preço e mostra a prévia
       const m = /^n(\d+)$/.exec(e.target.name || ''); if (!m) return;
       const hit = pool.find(x => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
-      if (hit) pick(Number(m[1]), hit); else preview(m[1], null);
+      if (hit) pick(Number(m[1]), hit); else {chosen[m[1]] = null; preview(m[1], null);}
     });
     f.addEventListener('input', e => {
       const m = /^n(\d+)$/.exec(e.target.name || ''), pm = /^p(\d+)$/.exec(e.target.name || '');
       if (pm && method() !== 'brinde') {const v = dec(e.target.value); base[pm[1]] = Number.isFinite(v) && e.target.value.trim() ? X.toBase(v, method(), sur) : null;}
+      if (m && chosen[m[1]] && chosen[m[1]].name.toLowerCase() !== e.target.value.trim().toLowerCase()) chosen[m[1]] = null;
+      if (e.target.name === 'name') suggestCust();
+      if (e.target.name === 'km') {const x = X.freight(dec(e.target.value)); $('np-fee').textContent = x == null ? '' : 'Frete: ' + money(x) + ' (R$ 5 até 5 km, mais R$ 1 por km acima disso)';}
       total(); if (m) suggest(m[1]);
     });
     f.elements.pay.addEventListener('change', refresh);
+    f.elements.inst.addEventListener('change', total);
+    f.elements.dtype.addEventListener('change', total);
+    f.elements.dm.addEventListener('change', () => {$('np-del').hidden = f.elements.dm.value !== 'delivery'; total();});
     $('np-add').onclick = () => {$('np-rows').insertAdjacentHTML('beforeend', row(rows++));};
     f.onsubmit = e => {
       e.preventDefault();
-      const it = items().map(({n, ...i}) => i);
+      const it = items(), m = method(), delivery = f.elements.dm.value === 'delivery';
       act(e.submitter, async () => {
         if (it.some(i => !Number.isFinite(i.price) || i.price < 0)) throw new Error('Confira o preço de cada produto.');
-        const r = await rpc('mobile_create_order', {p_name: f.elements.name.value, p_phone: f.elements.phone.value, p_payment: f.elements.pay.value, p_deadline: f.elements.deadline.value || null, p_notes: f.elements.notes.value, p_items: it});
+        const sub = it.reduce((t, i) => t + i.quantity * i.price, 0), d = m === 'brinde' ? 0 : disc(sub);
+        if (Number.isFinite(dec(f.elements.disc.value)) && f.elements.dtype.value === 'rs' && dec(f.elements.disc.value) > sub + 1e-9) throw new Error('O desconto não pode ser maior que o valor dos produtos.');
+        if (f.elements.dtype.value === 'pct' && dec(f.elements.disc.value) > 100) throw new Error('O desconto em % não pode passar de 100.');
+        const km = dec(f.elements.km.value);
+        if (delivery && (X.freight(km) == null || f.elements.addr.value.trim().length < 8 || f.elements.region.value.trim().length < 2)) throw new Error('Confira distância, endereço e região da entrega.');
+        const r = await rpc('mobile_create_order', {p_name: f.elements.name.value, p_phone: f.elements.phone.value, p_payment: m, p_deadline: f.elements.deadline.value || null, p_notes: f.elements.notes.value,
+          p_items: it.map(i => ({name: chosen[i.n]?.pname || i.name, quantity: i.quantity, price: i.price, product_id: chosen[i.n]?.pid || null, variant: chosen[i.n]?.variant || ''})),
+          p_discount: d, p_installments: m === 'credito' ? Number(f.elements.inst.value) : 1,
+          p_delivery: delivery ? {method: 'delivery', distance_km: km, address: f.elements.addr.value.trim(), region: f.elements.region.value.trim(), reference: f.elements.ref.value.trim()} : {method: 'pickup'}});
         $('modal').close(); await load(true); toast('Pedido ' + r.number + ' lançado: ' + money(r.total) + '.');
       }, 'np-error');
     };
