@@ -116,40 +116,56 @@
   const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
   X.match = (list, q, max = 4) => {const k = norm(q); return k ? list.filter(x => norm(x.name).includes(k)).sort((a, b) => norm(b.name).startsWith(k) - norm(a.name).startsWith(k) || a.name.localeCompare(b.name, 'pt-BR')).slice(0, max) : [];};
   const thumb = x => {const u = x.photo && MobileCore.photo(x.photo); return u ? `<img src="${E(u)}" alt="" loading="lazy" onerror="this.outerHTML='<span class=&quot;np-ph&quot;>📦</span>'">` : '<span class="np-ph" aria-hidden="true">📦</span>';};
+  // Preço por forma de pagamento, igual à calculadora: Pix, dinheiro e débito usam o preço Pix; crédito até 3x soma o acréscimo da loja (padrão 5%); brinde não cobra.
+  // O acréscimo é lido do mesmo ajuste que a calculadora guarda neste aparelho (luz-mariana-card-rates-ton-v1).
+  X.surcharge = () => {try {const v = Number(JSON.parse(localStorage.getItem('luz-mariana-card-rates-ton-v1') || 'null')?.customerSurchargeUpTo3); return Number.isFinite(v) && v >= 0 ? v : 0.05;} catch {return 0.05;}};
+  X.unit = (base, method, sur = X.surcharge()) => method === 'brinde' ? 0 : method === 'credito' ? r2(base * (1 + sur)) : r2(base);
+  X.toBase = (price, method, sur = X.surcharge()) => method === 'credito' ? price / (1 + sur) : price;   // sem arredondar, para trocar de forma e voltar sem perder centavos
   const brl = n => Number(n).toFixed(2).replace('.', ',');
   const names = () => [...new Set(orders.flatMap(o => o.items.map(i => i.name)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const dec = v => Number(String(v || '').replace(/\./g, '').replace(',', '.'));
   function newOrder() {
     let rows = 1;
-    modal('Lançar pedido', `<form id="np-form"><p class="hint">Digite o nome do produto e escolha na lista: aparecem a foto e o preço Pix, e o preço já vem preenchido. Você pode alterar.</p>
+    modal('Lançar pedido', `<form id="np-form"><p class="hint">Digite o nome do produto e escolha na lista. O preço já vem preenchido e muda com a forma de pagamento: Pix, dinheiro e débito usam o preço Pix, crédito (até 3x) tem acréscimo e brinde não cobra. Você pode alterar o preço.</p>
       <label>Nome do cliente<input name="name" required></label>
       <label>WhatsApp<input name="phone" inputmode="tel" placeholder="(84) 99999-9999"></label>
       <label>Forma de pagamento<select name="pay"><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option><option value="debito">Débito</option><option value="credito">Crédito</option><option value="brinde">Brinde</option></select></label>
       <label>Prazo de entrega<input name="deadline" type="date"></label>
       <div id="np-rows">${row(0)}</div><button type="button" id="np-add">+ Outro produto</button>
       <label>Observações<textarea name="notes" rows="2"></textarea></label>
-      <p id="np-total" class="muted">Total: ${money(0)}</p>
+      <p id="np-total" class="np-total">Total: ${money(0)}</p><p id="np-compare" class="muted" hidden></p>
       <p id="np-error" class="error" role="alert"></p><div class="actions"><button class="primary">Lançar pedido</button><button type="button" data-close>Voltar</button></div></form>`);
-    const f = $('np-form'), items = () => Array.from({length: rows}, (_, n) => ({name: String(f.elements['n' + n].value).trim(), quantity: Number(f.elements['q' + n].value), price: dec(f.elements['p' + n].value)})).filter(i => i.name);
-    const total = () => {$('np-total').textContent = 'Total: ' + money(items().reduce((t, i) => t + (i.quantity || 0) * (i.price || 0), 0));};
+    const f = $('np-form'), method = () => f.elements.pay.value, base = {}, sur = X.surcharge();
+    const items = () => Array.from({length: rows}, (_, n) => ({n, name: String(f.elements['n' + n].value).trim(), quantity: Number(f.elements['q' + n].value), price: dec(f.elements['p' + n].value)})).filter(i => i.name);
+    const label = {pix: 'Pix', dinheiro: 'Dinheiro', debito: 'Débito', credito: 'Crédito até 3x', brinde: 'Brinde'};
+    const total = () => {
+      const it = items(), sel = it.reduce((t, i) => t + (i.quantity || 0) * (i.price || 0), 0);
+      $('np-total').textContent = method() === 'brinde' ? 'Total: ' + money(0) + ' (brinde, sem cobrança)' : 'Total (' + label[method()] + '): ' + money(sel);
+      const known = it.filter(i => base[i.n] != null && i.quantity > 0), c = $('np-compare');
+      c.hidden = !known.length || method() === 'brinde';
+      if (!c.hidden) {const pix = known.reduce((t, i) => t + i.quantity * X.unit(base[i.n], 'pix'), 0), cr = known.reduce((t, i) => t + i.quantity * X.unit(base[i.n], 'credito', sur), 0);
+        c.textContent = 'Pix, dinheiro ou débito: ' + money(pix) + ' · Crédito até 3x (+' + Math.round(sur * 1000) / 10 + '%): ' + money(cr);}
+    };
+    const setPrice = n => {const el = f.elements['p' + n]; if (!el) return; el.readOnly = method() === 'brinde'; if (base[n] != null || method() === 'brinde') el.value = el.dataset.auto = brl(X.unit(base[n] ?? 0, method(), sur));};
+    const refresh = () => {for (let n = 0; n < rows; n++) setPrice(n); total();};
     let pool = names().map(n => ({name: n, price: null, origin: 'Pedido anterior', photo: null})), found = {};
     prices().then(list => {const have = new Set(list.map(x => x.name.toLowerCase())); pool = list.concat(pool.filter(x => !have.has(x.name.toLowerCase())));});
     const hide = n => {const l = $('ns' + n); if (l) l.hidden = true;};
     const preview = (n, x) => {
       const v = $('nv' + n); if (!v) return;
-      v.hidden = !x; v.innerHTML = x ? `${thumb(x)}<div><strong>${E(x.name)}</strong><div class="muted">${E(x.origin)}${x.price ? ' · Pix R$ ' + brl(x.price) : ' · sem preço definido'}</div></div>` : '';
+      v.hidden = !x; v.innerHTML = x ? `${thumb(x)}<div><strong>${E(x.name)}</strong><div class="muted">${E(x.origin)}${x.price ? ' · Pix R$ ' + brl(x.price) + ' · Crédito R$ ' + brl(X.unit(x.price, 'credito', sur)) : ' · sem preço definido'}</div></div>` : '';
     };
     const pick = (n, x) => {
       f.elements['n' + n].value = x.name; hide(n); preview(n, x);
       const price = f.elements['p' + n];
-      if (x.price && (!price.value || price.dataset.auto === price.value)) {price.value = price.dataset.auto = brl(x.price);}
+      if (x.price && (!price.value || price.dataset.auto === price.value)) {base[n] = x.price; setPrice(n);}
       total();
     };
     const suggest = n => {
       const l = $('ns' + n), q = f.elements['n' + n].value; if (!l) return;
       const r = X.match(pool, q); found[n] = r;
       l.hidden = !r.length;
-      l.innerHTML = r.map((x, i) => `<button type="button" class="np-opt" role="option" data-np-pick="${i}" data-np-row="${n}">${thumb(x)}<span class="np-info"><strong>${E(x.name)}</strong><small>${E(x.origin)}</small></span><span class="np-price">${x.price ? 'R$ ' + brl(x.price) : 'sem preço'}</span></button>`).join('');
+      l.innerHTML = r.map((x, i) => `<button type="button" class="np-opt" role="option" data-np-pick="${i}" data-np-row="${n}">${thumb(x)}<span class="np-info"><strong>${E(x.name)}</strong><small>${E(x.origin)}</small></span><span class="np-price">${x.price ? 'R$ ' + brl(X.unit(x.price, method(), sur)) : 'sem preço'}</span></button>`).join('');
       if (r.length) l.scrollIntoView({block: 'nearest'});
     };
     f.addEventListener('mousedown', e => {if (e.target.closest('.np-opt')) e.preventDefault();});  // mantém o foco no campo ao tocar na sugestão
@@ -161,11 +177,16 @@
       const hit = pool.find(x => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
       if (hit) pick(Number(m[1]), hit); else preview(m[1], null);
     });
-    f.addEventListener('input', e => {total(); const m = /^n(\d+)$/.exec(e.target.name || ''); if (m) suggest(m[1]);});
+    f.addEventListener('input', e => {
+      const m = /^n(\d+)$/.exec(e.target.name || ''), pm = /^p(\d+)$/.exec(e.target.name || '');
+      if (pm && method() !== 'brinde') {const v = dec(e.target.value); base[pm[1]] = Number.isFinite(v) && e.target.value.trim() ? X.toBase(v, method(), sur) : null;}
+      total(); if (m) suggest(m[1]);
+    });
+    f.elements.pay.addEventListener('change', refresh);
     $('np-add').onclick = () => {$('np-rows').insertAdjacentHTML('beforeend', row(rows++));};
     f.onsubmit = e => {
       e.preventDefault();
-      const it = items();
+      const it = items().map(({n, ...i}) => i);
       act(e.submitter, async () => {
         if (it.some(i => !Number.isFinite(i.price) || i.price < 0)) throw new Error('Confira o preço de cada produto.');
         const r = await rpc('mobile_create_order', {p_name: f.elements.name.value, p_phone: f.elements.phone.value, p_payment: f.elements.pay.value, p_deadline: f.elements.deadline.value || null, p_notes: f.elements.notes.value, p_items: it});

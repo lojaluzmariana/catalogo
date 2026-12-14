@@ -56,4 +56,13 @@ assert.deepEqual(X.match(L, 'conceicao').map(x => x.name), ['Nossa Senhora da Co
 assert.deepEqual(X.match(L, '  '), []);
 assert.equal(X.match(Array.from({length: 20}, (_, i) => ({name: 'Item ' + i})), 'item').length, 4);
 assert.equal(X.priceList([{name: 'Chaveiro', photo_url: 'https://x/c.jpg', promo_price: 5, product_variants: [{name: 'Azul', photo_url: 'https://x/a.jpg', promo_price: 6}]}], []).find(x => x.name === 'Chaveiro · Azul').photo, 'https://x/a.jpg');
+// Preço por forma de pagamento: Pix/dinheiro/débito = preço Pix; crédito = +5%; brinde = 0; ida e volta sem perder centavos
+assert.equal(X.surcharge(), 0.05);
+assert.equal(X.unit(4.5, 'pix'), 4.5); assert.equal(X.unit(4.5, 'dinheiro'), 4.5); assert.equal(X.unit(4.5, 'debito'), 4.5);
+assert.equal(X.unit(4.5, 'credito'), 4.73);                                // 4,725 arredonda para 4,73, como a calculadora
+assert.equal(X.unit(70, 'credito'), 73.5);
+assert.equal(X.unit(70, 'brinde'), 0);
+assert.equal(X.unit(10, 'credito', 0.08), 10.8);                           // acréscimo configurado na calculadora
+for (const p of [10.47, 73.5, 4.73, 17]) assert.equal(X.unit(X.toBase(p, 'credito'), 'credito'), p);   // digitou no crédito: volta igual
+assert.equal(X.toBase(50, 'pix'), 50);
 console.log('pedidos-extra ok');
