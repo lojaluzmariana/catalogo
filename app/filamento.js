@@ -132,6 +132,7 @@
       <details class="card"><summary>Fichas das peças (${rows.length})</summary>${rows.map(([label, key], n) => {const p = Fil.profiles[key];
         return `<div class="row"><span>${E(label)}<small class="hint"> ${filled(p) ? E(dur(p.minutes) + ' · ' + p.filaments.map(f => grams(f.gramsPerUnit) + ' ' + (roll(f.materialId)?.name || '?')).join(' + ')) + ' por un.' : 'sem ficha'}</small></span><button data-fil-edit="${n}">Editar</button></div>`;}).join('')}</details>`}</div>` + info();
 
+    if (!sales) $('fil-root').insertAdjacentHTML('beforeend', Supplies.html());
     const sim = () => {
       if (!$('fil-sim-key')) return;
       const r = Fil.sum([{key: $('fil-sim-key').value, qty: num($('fil-sim-qty').value)}]);
@@ -243,7 +244,7 @@
         if (r.error) throw r.error;
         products = r.data || [];
       }
-      await Fil.load();
+      await Promise.all([Fil.load(), Supplies.load().catch(() => {})]);
       draw();
     } catch (e) {$('view').innerHTML = heading('Produção', 'Filamento') + `<p class="empty">${E(missing(e))}</p><button data-go="producao">Voltar à produção</button>`;}
   };
