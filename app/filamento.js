@@ -206,6 +206,9 @@
   function editProfile(key, label, qty = 0) {
     const p = Fil.profiles[key] || {minutes: 0, filaments: []};
     const opts = sel => '<option value="">Sem filamento</option>' + Fil.rolls.map(r => `<option value="${E(r.id)}" ${r.id === sel ? 'selected' : ''}>${E(r.name)}</option>`).join('');
+    const sopts = sel => '<option value="">Sem material</option>' + Supplies.options.map(m => `<option value="${E(m.id)}" ${m.id === sel ? 'selected' : ''}>${E(m.name)}</option>`).join('');
+    const sslots = !Supplies.options.length ? '' : [0, 1, 2].map(n => {const s = (p.supplies || [])[n] || {}; return `<div class="row"><select name="s${n}" aria-label="Material de apoio ${n + 1}">${sopts(s.materialId)}</select>
+      <input name="sq${n}" inputmode="decimal" placeholder="qtde por unidade" aria-label="Quantidade por unidade do material ${n + 1}" value="${s.qtyPerUnit || ''}"></div>`;}).join('');
     const slots = [0, 1, 2, 3].map(n => {const f = p.filaments[n] || {}; return `<div class="row"><select name="m${n}" aria-label="Filamento ${n + 1}">${opts(f.materialId)}</select>
       <input name="g${n}" inputmode="decimal" placeholder="g por unidade" aria-label="Gramas por unidade do filamento ${n + 1}" value="${f.gramsPerUnit || ''}"></div>`;}).join('');
     // "Copiar de outra peça": preenche minutos e filamentos com os de uma ficha pronta; o Bob só ajusta os números.
@@ -213,7 +216,7 @@
     for (const o of orders) for (const i of o.items) if (!names.has(Fil.key(i))) names.set(Fil.key(i), i.name + (i.model ? ' · ' + i.model : ''));
     const copyFrom = [...names].filter(([k]) => k !== key && filled(Fil.profiles[k])).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
     modal('Ficha · ' + label, `<form id="fil-profile">${copyFrom.length ? `<label>Copiar de outra peça<select id="fil-copy"><option value="">Escolher…</option>${copyFrom.map(([k, l]) => `<option value="${E(k)}">${E(l)}</option>`).join('')}</select></label>` : ''}<label>Minutos de impressão por unidade<input name="min" inputmode="decimal" value="${p.minutes || ''}" placeholder="Ex.: 2" required></label>
-      <p class="hint">Filamentos usados em cada unidade (até 4 cores) e as gramas de cada um.</p>${slots}<p id="fil-prev" class="hint" aria-live="polite"></p><p id="fil-error" class="error" role="alert"></p><button class="primary" type="submit">Salvar ficha</button></form>`);
+      <p class="hint">Filamentos usados em cada unidade (até 4 cores) e as gramas de cada um.</p>${slots}<p class="hint">${Supplies.options.length ? 'Materiais de apoio usados em cada unidade, por exemplo 1 argola por chaveiro. Eles descontam do estoque na venda.' : 'Cadastre os materiais de apoio na tela Filamento para usá-los aqui.'}</p>${sslots}<p id="fil-prev" class="hint" aria-live="polite"></p><p id="fil-error" class="error" role="alert"></p><button class="primary" type="submit">Salvar ficha</button></form>`);
     // Com a quantidade do pedido à mão, mostra o total enquanto o Bob preenche.
     const preview = () => {
       const f = new FormData($('fil-profile')), min = num(f.get('min'));
@@ -225,6 +228,7 @@
       const s = Fil.profiles[e.target.value], f = $('fil-profile'); if (!s) return;
       f.elements.min.value = s.minutes || '';
       for (let n = 0; n < 4; n++) {const x = s.filaments[n]; f.elements['m' + n].value = x ? x.materialId : ''; f.elements['g' + n].value = x ? x.gramsPerUnit : '';}
+      for (let n = 0; n < 3 && f.elements['s' + n]; n++) {const x = (s.supplies || [])[n]; f.elements['s' + n].value = x ? x.materialId : ''; f.elements['sq' + n].value = x ? x.qtyPerUnit : '';}
       f.dispatchEvent(new Event('input', {bubbles: true}));
     });
     $('fil-profile').onsubmit = e => {
@@ -232,7 +236,10 @@
       const f = new FormData(e.target), minutes = num(f.get('min')), filaments = [];
       for (let n = 0; n < 4; n++) {const id = f.get('m' + n), g = num(f.get('g' + n)); if (id) filaments.push({materialId: id, gramsPerUnit: g});}
       if (!(minutes >= 0) || filaments.some(x => !(x.gramsPerUnit > 0))) {$('fil-error').textContent = 'Informe os minutos e as gramas de cada filamento escolhido.'; return;}
-      act(e.submitter, async () => {await rpc('mobile_save_production_profile', {p_key: key, p_minutes: minutes, p_filaments: filaments}); await Fil.load(); $('modal').close(); route === 'filamento' ? draw() : render(); toast('Ficha salva.');}, 'fil-error');
+      const supplies = [];
+      for (let n = 0; n < 3 && f.get('s' + n) !== null; n++) {const id = f.get('s' + n); if (id) supplies.push({materialId: id, qtyPerUnit: num(f.get('sq' + n))});}
+      if (supplies.some(x => !(x.qtyPerUnit > 0))) {$('fil-error').textContent = 'Informe a quantidade por unidade de cada material de apoio escolhido.'; return;}
+      act(e.submitter, async () => {await rpc('mobile_save_production_profile', {p_key: key, p_minutes: minutes, p_filaments: filaments, p_supplies: supplies}); await Fil.load(); $('modal').close(); route === 'filamento' ? draw() : render(); toast('Ficha salva.');}, 'fil-error');
     };
   }
 

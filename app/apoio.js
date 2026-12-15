@@ -6,7 +6,21 @@
   const qty = (n, u) => Number(n || 0).toLocaleString('pt-BR', {maximumFractionDigits: 2}) + ' ' + (u || 'un');
   const find = id => S.list.find(m => m.id === id);
   const low = m => Number(m.min) > 0 && Number(m.stock) <= Number(m.min);
-  S.load = async () => {if (role?.area === 'vendas') {S.list = []; return;} S.list = (await rpc('mobile_supplies')) || []; S.redraw();};
+  S.options = [];
+  S.fmt = qty;
+  S.name = id => S.options.find(m => m.id === id)?.name || 'material removido';
+  S.unit = id => S.options.find(m => m.id === id)?.unit || 'un';
+  // O que as fichas das peças pedem para estes itens ({product_id, name, model, quantity}): [{id, name, unit, qty}].
+  S.plan = items => {
+    const by = {};
+    for (const i of items) {const q = Number(i.quantity) || 0; for (const s of (Filament.profiles[Filament.key(i)]?.supplies || [])) by[s.materialId] = (by[s.materialId] || 0) + s.qtyPerUnit * q;}
+    return Object.entries(by).filter(([, q]) => q > 0).map(([id, q]) => ({id, name: S.name(id), unit: S.unit(id), qty: q}));
+  };
+  S.load = async () => {
+    S.options = (await rpc('mobile_supply_options')) || [];
+    S.list = role?.area === 'vendas' ? [] : (await rpc('mobile_supplies')) || [];
+    S.redraw();
+  };
   S.redraw = () => {const r = $('sup-root'); if (r) r.outerHTML = S.html();};
   const fields = (m = {}) => `<label>Nome<input name="name" required maxlength="80" autocomplete="off" placeholder="Ex.: Argola de chaveiro" value="${E(m.name || '')}"></label>
     <label>Unidade<select name="unit">${['un', 'm', 'g', 'ml'].map(u => `<option${(m.unit || 'un') === u ? ' selected' : ''}>${u}</option>`).join('')}</select></label>

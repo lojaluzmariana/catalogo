@@ -62,6 +62,7 @@
     return (p && open && o.ready ? wa(o, X.ready(o), 'Avisar: pedido pronto', 'success') : '')
       + (p && open && MobileFeatures.balance(o).remaining > 0 && o.payment_method !== 'brinde' ? wa(o, X.charge(o), 'Cobrar saldo pelo WhatsApp') : '')
       + (p && open && (o.items || []).length && o.items.every(i => i.price != null) ? wa(o, X.summary(o), 'Enviar resumo da venda') : '')
+      + (open ? `<button data-order-supplies="${E(o.id)}">Materiais usados</button>` : '')
       + `<button data-repeat-order="${E(o.id)}">Repetir pedido</button>`;
   };
 
@@ -163,9 +164,11 @@
   X.freight = km => Number.isFinite(km) && km >= 0 && km <= 1000 ? r2(5 + Math.max(0, km - 5)) : null;
   X.discount = (sub, type, value) => {const v = Number.isFinite(value) && value > 0 ? value : 0; return type === 'pct' ? Math.min(sub, Math.round(sub * 100 * v / 100) / 100) : Math.min(sub, r2(v));};
 
+  const supRow = n => `<div class="np-two"><label>Material usado<select name="sm${n}"><option value="">Escolher…</option>${Supplies.options.map(m => `<option value="${E(m.id)}">${E(m.name)}</option>`).join('')}</select></label><label>Quantidade<input name="sq${n}" inputmode="decimal" value="1"></label></div>`;
+  const supRead = (f, count) => Array.from({length: count}, (_, n) => ({id: f.elements['sm' + n].value, qty: dec(f.elements['sq' + n].value)})).filter(x => x.id);
   function newOrder(pre) {
     pre = pre || {};
-    let rows = 1;
+    let rows = 1, srows = 0;
     modal('Nova venda', `<form id="np-form"><p class="hint">Digite o nome do produto e escolha na lista. O preço já vem preenchido e muda com a forma de pagamento: Pix, dinheiro e débito usam o preço Pix, crédito (até 3x) tem acréscimo e brinde não cobra. Você pode alterar o preço.</p>
       <div class="np-field"><label>Nome do cliente<input name="name" autocomplete="off" required></label><div class="np-sugg" id="ncs" role="listbox" hidden></div></div>
       <label>WhatsApp<input name="phone" inputmode="tel" placeholder="(84) 99999-9999"></label>
@@ -173,6 +176,7 @@
       <label id="np-inst-l" hidden>Parcelas no crédito<select name="inst"><option value="1">1x</option><option value="2">2x</option><option value="3">3x</option></select></label>
       <label>Prazo de entrega<input name="deadline" type="date"></label><div id="np-prazo" class="np-prev" hidden></div>
       <div id="np-rows">${row(0)}</div><button type="button" id="np-add">+ Outro produto</button>
+      <div id="np-sup-rows"></div><button type="button" id="np-sup-add">+ Embalagem ou material usado</button><p id="np-sup-prev" class="hint" aria-live="polite"></p>
       <div class="np-two"><label>Desconto<input name="disc" inputmode="decimal" placeholder="0,00"></label><label>Tipo<select name="dtype"><option value="rs">R$</option><option value="pct">%</option></select></label></div>
       <label>Entrega<select name="dm"><option value="pickup">Retirada na loja</option><option value="delivery">Entrega</option></select></label>
       <div id="np-del" hidden><label>Distância (km)<input name="km" inputmode="decimal"></label><label>Endereço<input name="addr" placeholder="Rua, número"></label><label>Bairro ou região<input name="region"></label><label>Referência (opcional)<input name="ref"></label><p id="np-fee" class="hint"></p></div>
@@ -187,7 +191,14 @@
     const disc = sub => X.discount(sub, f.elements.dtype.value, dec(f.elements.disc.value));
     let grand = 0;
     const syncCost = n => {const l = $('nc' + n); if (l) l.hidden = !String(f.elements['n' + n].value).trim() || !!chosen[n]?.key;};
+    const supExtra = () => supRead(f, srows);
+    const supPreview = () => {
+      const auto = Supplies.plan(items().map(i => ({product_id: chosen[i.n]?.pid || null, name: chosen[i.n]?.pname || i.name, model: chosen[i.n]?.variant || '', quantity: i.quantity})).filter(i => i.name && i.quantity > 0));
+      const all = [...auto, ...supExtra().map(x => ({name: Supplies.name(x.id), unit: Supplies.unit(x.id), qty: x.qty}))].filter(x => x.qty > 0);
+      $('np-sup-prev').textContent = all.length ? 'Vai descontar do estoque: ' + all.map(x => Supplies.fmt(x.qty, x.unit) + ' ' + x.name).join(' · ') : '';
+    };
     const total = () => {
+      supPreview();
       for (let n = 0; n < rows; n++) syncCost(n);
       const it = items(), sel = it.reduce((t, i) => t + (i.quantity || 0) * (i.price || 0), 0), m = method(), d = m === 'brinde' ? 0 : disc(sel), fr = m === 'brinde' ? 0 : fee();
       const parts = [], n = Number(f.elements.inst.value);
@@ -274,6 +285,9 @@
     f.elements.dtype.addEventListener('change', total);
     f.elements.dm.addEventListener('change', () => {$('np-del').hidden = f.elements.dm.value !== 'delivery'; total();});
     $('np-add').onclick = () => {$('np-rows').insertAdjacentHTML('beforeend', row(rows++));};
+    $('np-sup-add').hidden = !Supplies.options.length;
+    $('np-sup-add').onclick = () => {$('np-sup-rows').insertAdjacentHTML('beforeend', supRow(srows++)); supPreview();};
+    f.addEventListener('change', supPreview);
     if (pre.name) {
       f.elements.name.value = pre.name; f.elements.phone.value = pre.phone || ''; f.elements.deadline.value = pre.deadline || ''; f.elements.notes.value = pre.notes || '';
       f.elements.n0.value = pre.product || '';
@@ -294,17 +308,23 @@
         const costOf = i => {const c = f.elements['c' + i.n], v = c && !$('nc' + i.n).hidden && c.value.trim() ? dec(c.value) : null; return Number.isFinite(v) && v >= 0 ? v : null;};
         const noCost = paid > 0 ? it.find(i => !chosen[i.n]?.key && costOf(i) == null) : null;
         if (noCost) throw new Error('Informe o custo por unidade de "' + noCost.name + '" para registrar o sinal no Caixa.');
+        const sup = supExtra();
+        if (sup.some(x => !(x.qty > 0))) throw new Error('Confira a quantidade de cada material usado.');
         const r = await rpc('mobile_create_order', {p_name: f.elements.name.value, p_phone: f.elements.phone.value, p_payment: m, p_deadline: f.elements.deadline.value || null, p_notes: f.elements.notes.value,
           p_items: it.map(i => ({name: chosen[i.n]?.pname || i.name, quantity: i.quantity, price: i.price, product_id: chosen[i.n]?.pid || null, variant: chosen[i.n]?.variant || '', cost: chosen[i.n]?.key ? null : costOf(i)})),
           p_discount: d, p_installments: m === 'credito' ? Number(f.elements.inst.value) : 1,
-          p_delivery: delivery ? {method: 'delivery', distance_km: km, address: f.elements.addr.value.trim(), region: f.elements.region.value.trim(), reference: f.elements.ref.value.trim()} : {method: 'pickup'}});
+          p_delivery: delivery ? {method: 'delivery', distance_km: km, address: f.elements.addr.value.trim(), region: f.elements.region.value.trim(), reference: f.elements.ref.value.trim()} : {method: 'pickup'},
+          p_supplies: sup});
         if (pre.onDone) {try {await pre.onDone(r);} catch (_) {}}
         let received = '';
+        const shortMsg = (r.supplies?.short || []).length ? 'Faltou estoque de ' + r.supplies.short.join(', ') + ': descontei só o que havia.' : '';
         if (paid > 0) {
           const n = m === 'credito' ? Number(f.elements.inst.value) : 1;
           try {await rpc('mobile_receive_payment', {p_order: r.id, p_amount: r2(paid), p_method: m, p_installments: n, p_card_rate: MobileFeatures.rate(m, n), p_request: LMUUID()}); received = `Sinal de ${money(paid)} registrado no Caixa.`;}
           catch (err) {received = `O pedido foi lançado, mas o sinal não foi registrado: ${errorMessage(err)} Confira em "Receber pagamento" no pedido antes de tentar de novo.`;}
         }
+        received = [received, shortMsg].filter(Boolean).join(' ');
+        Supplies.load().catch(() => {});
         $('modal').close(); await load(true);
         const o = orders.find(x => x.id === r.id);
         if (o && phone(o)) {
@@ -315,8 +335,33 @@
     };
   }
   X.newOrder = newOrder;
+  // Pedidos que não nasceram na Nova venda (ex.: orçamento aprovado): registra e desconta os materiais depois.
+  async function orderSupplies(id) {
+    const o = orders.find(x => x.id === id); if (!o) return;
+    let s; try {s = await rpc('mobile_order_supplies', {p_order: id});} catch (err) {return toast(errorMessage(err));}
+    if (s.done) {
+      return modal('Materiais do pedido ' + o.number, `<p class="hint">Já descontados do estoque.</p>${s.items.length ? s.items.map(i => `<div class="row"><span>${E(i.name)}</span><strong>${Supplies.fmt(i.qty, i.unit)}${Number(i.qty) < Number(i.wanted) ? ' (pedia ' + Supplies.fmt(i.wanted, i.unit) + ')' : ''}</strong></div>`).join('') : '<p class="muted">Nenhum material foi descontado neste pedido.</p>'}<div class="actions"><button type="button" data-close>Fechar</button></div>`);
+    }
+    const auto = Supplies.plan(o.items || []); let n = 0;
+    modal('Materiais do pedido ' + o.number, `<form id="os-form"><p class="hint">Escolha a embalagem e os outros materiais usados. O que as fichas das peças pedem entra sozinho.</p>
+      ${auto.length ? `<p class="hint">Pelas fichas: ${E(auto.map(x => Supplies.fmt(x.qty, x.unit) + ' ' + x.name).join(' · '))}</p>` : ''}
+      <div id="os-rows">${Supplies.options.length ? supRow(n++) : '<p class="muted">Ainda não há materiais de apoio cadastrados.</p>'}</div>${Supplies.options.length ? '<button type="button" id="os-add">+ Outro material</button>' : ''}
+      <p id="os-error" class="error" role="alert"></p><div class="actions"><button class="primary">Descontar do estoque</button><button type="button" data-close>Voltar</button></div></form>`);
+    if ($('os-add')) $('os-add').onclick = () => {$('os-rows').insertAdjacentHTML('beforeend', supRow(n++));};
+    $('os-form').onsubmit = e => {
+      e.preventDefault();
+      act(e.submitter, async () => {
+        const sup = supRead($('os-form'), n);
+        if (sup.some(x => !(x.qty > 0))) throw new Error('Confira a quantidade de cada material usado.');
+        const r = await rpc('mobile_order_use_supplies', {p_order: id, p_supplies: sup});
+        $('modal').close(); Supplies.load().catch(() => {});
+        toast((r.short || []).length ? 'Faltou estoque de ' + r.short.join(', ') + ': descontei só o que havia.' : 'Materiais descontados do estoque.');
+      }, 'os-error');
+    };
+  }
   document.addEventListener('click', e => {
     if (e.target.closest('[data-new-order]')) return newOrder();
+    const sb = e.target.closest('[data-order-supplies]'); if (sb) return void orderSupplies(sb.dataset.orderSupplies);
     const t = e.target.closest('[data-prod-sort]'); if (!t) return;
     e.preventDefault(); X.sort = t.dataset.prodSort; localStorage.setItem('lm-prod-sort', X.sort); render();
   });
